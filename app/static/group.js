@@ -39,14 +39,14 @@ $("join").onsubmit = async (event) => {
   }
 };
 
-/** Show the menu and the shared cart, and look for changes every few seconds. */
+/** Show the menu and the shared cart, and look for changes every few seconds, but not in a hidden tab. */
 async function open() {
   ({ menu, me } = await api("GET", `${link}/menu`, null, token));
   paintRules(me);
   $("join").hidden = true;
   $("menu-card").hidden = $("table").hidden = false;
   $("about").textContent = `Hello ${me.name}. Pick what you like. ${host} sees it right away.`;
-  timer = setInterval(refresh, 4000);
+  timer = setInterval(() => document.hidden || refresh(), 4000);
   await refresh();
 }
 

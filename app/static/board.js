@@ -154,13 +154,15 @@ export async function resumeOrder() {
 
 const shareCart = () => tryTo(async () => showShare((await api("POST", "/group")).code));
 
-/** Show the link for friends, and look for their dishes every few seconds while the group is open. */
+/** Show the link for friends, and look for their dishes every few seconds while the group is open.
+ *  Not in a hidden tab: a forgotten one would keep the free database awake day and night. */
 export function showShare(code) {
   clearInterval(sharing);
   $("share").hidden = !code;
   if (!code) return;
   $("share-link").value = `${location.origin}/g/${code}`;
   sharing = setInterval(async () => {
+    if (document.hidden) return;
     const latest = await api("GET", "/cart").catch(() => cart);
     if (JSON.stringify(latest) !== JSON.stringify(cart)) showCart(latest);
   }, 4000);

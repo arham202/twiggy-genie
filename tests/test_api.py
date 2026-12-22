@@ -1,12 +1,14 @@
 """Accounts, privacy between users, and group orders, through the REST API."""
 
 import asyncio
+import json
+from types import SimpleNamespace
 
 import httpx2
 import pytest
 from psycopg import AsyncConnection
 
-from app import demo
+from app import api, demo
 from app.db import pool
 from app.main import app
 
@@ -59,6 +61,32 @@ async def test_two_servers_starting_together_take_turns(web):
         rows = await (await conn.execute(
             "select u.name, count(*) as orders from users u join orders o on o.user_id = u.id where email like '%@twiggy.demo' group by u.name order by 1")).fetchall()
     assert [(row["name"], row["orders"]) for row in rows] == [("Asha", 3), ("Ravi", 2)]
+
+
+async def test_live_status_survives_the_time_limit_of_the_host(web, monkeypatch):
+    """Vercel cuts every request after 300 seconds, but an order takes 390. So the stream ends earlier, and the page connects again."""
+    clock = SimpleNamespace(now=0)
+
+    async def sleep(seconds):  # time flies, on the clock and for the order
+        clock.now += seconds
+        async with pool.connection() as conn:
+            await conn.execute("update orders set placed_at = placed_at - make_interval(secs => %s) where id = %s", (seconds, order["order_id"]))
+
+    async with browser() as asha:
+        await asha.post("/api/demo")
+        await asha.post("/api/cart/items", json={"dish_id": "D2101"})
+        preview = (await asha.post("/api/orders/preview", json={})).json()
+        order = (await asha.post("/api/orders", json={"confirmation_id": preview["confirmation_id"]})).json()
+        monkeypatch.setattr(api, "asyncio", SimpleNamespace(sleep=sleep))
+        monkeypatch.setattr(api, "time", SimpleNamespace(monotonic=lambda: clock.now))
+        streams, seconds = [], []
+        for _ in range(2):
+            started = clock.now
+            stream = await asha.get(f"/api/orders/{order['order_id']}/events")
+            streams.append([json.loads(line.removeprefix("data: "))["status"] for line in stream.text.splitlines() if line])
+            seconds.append(clock.now - started)
+    assert streams == [["PLACED", "ACCEPTED", "PREPARING"], ["PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]]
+    assert max(seconds) < 280
 
 
 async def test_secrets_are_stored_only_as_hashes(web):

@@ -3,8 +3,8 @@
 import asyncio
 import json
 import logging
-import os
 import secrets
+import time
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
@@ -16,11 +16,13 @@ from . import auth, commerce, demo, genie
 from .db import pool
 from .delivery import STAGES
 from .guard import Refusal
+from .mcp_server import PUBLIC_URL
 from .models import Cart, Cuisine, Login, Menu, Order, Preview, Profile, SearchResult, SignUp
 
 router = APIRouter(prefix="/api")
 COOKIE = "session"
-HTTPS = os.environ.get("PUBLIC_URL", "").startswith("https")
+HTTPS = PUBLIC_URL.startswith("https")
+STREAM_SECONDS = 240  # Vercel cuts every request after 300 seconds, but an order takes longer than that
 
 
 # ---- who is calling ----
@@ -194,12 +196,13 @@ async def cancel(order_id: str, user: User) -> Order:
 
 @router.get("/orders/{order_id}/events")
 async def order_events(order_id: str, user: User) -> StreamingResponse:
-    """Pushes the order to the browser each time its status changes (server-sent events)."""
+    """Pushes the order to the browser each time its status changes (server-sent events).
+    Ends after STREAM_SECONDS. The browser then connects again by itself and gets the current status first."""
     await commerce.track_order(user, order_id)  # a wrong id fails here, before the stream starts
 
     async def stream():
-        last = None
-        while last not in ("DELIVERED", "CANCELLED"):
+        last, started = None, time.monotonic()
+        while last not in ("DELIVERED", "CANCELLED") and time.monotonic() - started < STREAM_SECONDS:
             order = await commerce.track_order(user, order_id)
             if order.status != last:
                 last = order.status

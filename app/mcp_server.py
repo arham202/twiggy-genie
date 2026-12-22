@@ -21,7 +21,9 @@ from .db import pool
 from .guard import Refusal
 from .models import AllergyList, Cart, Cuisine, Menu, Order, Preview, SearchResult, Usual
 
-PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://localhost:8000")
+# The address of this site. Vercel tells us its own, but without the https:// in front.
+_vercel = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL")
+PUBLIC_URL = os.environ.get("PUBLIC_URL") or (f"https://{_vercel}" if _vercel else "http://localhost:8000")
 
 # Assistants we did not write (Claude, Cursor, a test script) see only this text and the tool
 # descriptions, so the rules of ordering are explained here. The server enforces them either way.

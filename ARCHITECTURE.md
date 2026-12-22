@@ -137,6 +137,7 @@ erDiagram
 | Random tokens in the database, not OAuth | Easy to paste into any client, and can be switched off | People copy a token by hand instead of pressing "Log in with Twiggy" |
 | Free AI models, with a fallback list | Costs nothing | Most replies take 1 to 10 seconds, longer when a limit per minute is reached. Google may use free-tier data to improve its products |
 | Plain HTML, CSS and JavaScript | No build step, nothing hidden | More hand-written code than with a framework |
+| Vercel and Neon on their free plans | Costs nothing, and there is no server to look after | After a quiet time both have to wake up, so the first visit is slower. A request may last 5 minutes at most, so the live order status ends after 4 and the page connects again |
 | One restaurant per cart | One delivery, one delivery time, like real apps | A dosa from one place and cake from another needs two orders |
 
 ## Known limits
@@ -146,6 +147,7 @@ erDiagram
 - An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when we asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
 - Each of the two free Gemini models answers 500 requests a day, and one order needs about 4 or 5. After roughly 200 conversations a day only Gemma is left, which is often busy. When a quota is used up, Google says for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
 - Each account may send Genie 60 messages a day, to protect the free AI quota. New accounts are free, so this slows abuse down but does not stop it.
+- The free plans of the hosts have monthly limits too: 4 hours of CPU time on Vercel, 100 compute hours on Neon. So nothing runs in the background, and a page in a hidden tab stops asking for news about a group order.
 - Orders and payments are simulated.
 
 ## Where to look
