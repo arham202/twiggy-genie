@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment: # local development only; production uses DATABASE_URL
+      POSTGRES_USER: twiggy
+      POSTGRES_PASSWORD: twiggy
+      POSTGRES_DB: twiggy
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U twiggy
+      interval: 2s
+      retries: 20
+
+  app:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://twiggy:twiggy@db:5432/twiggy
+      PUBLIC_URL: http://localhost:8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/code
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:
