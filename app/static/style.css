@@ -1,0 +1,324 @@
+/* Two surfaces. The pale wall is where people and Genie talk. The green enamel board is where only
+   the server writes: rules, cart, preview, order. Brass yellow always means "your decision". */
+
+@font-face { font-family: Anek; src: url(fonts/anek.woff2) format("woff2"); font-weight: 400 800; font-stretch: 75% 100%; font-display: swap }
+@font-face { font-family: "Yatra One"; src: url(fonts/yatra-one.woff2) format("woff2"); font-display: swap }
+
+:root {
+  --wall: oklch(.948 .030 143);
+  --wall-deep: oklch(.905 .044 146);
+  --marble: oklch(.993 .005 150);
+  --line: oklch(.80 .05 155);
+  --ink: oklch(.25 .035 165);
+  --soft: oklch(.44 .045 163);
+  --board: oklch(.365 .078 166);
+  --board-deep: oklch(.315 .07 166);
+  --board-line: oklch(.58 .07 163);
+  --enamel: oklch(.985 .012 150);
+  --enamel-soft: oklch(.87 .045 155);
+  --brass: oklch(.835 .15 82);
+  --red: oklch(.51 .19 27);
+  --veg: oklch(.53 .15 148);
+  --sign: "Yatra One", Anek, sans-serif;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+html { color-scheme: light; -webkit-text-size-adjust: 100% }
+body {
+  font: 400 1rem/1.5 Anek, "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif;
+  background: var(--wall); color: var(--ink); accent-color: var(--board); caret-color: var(--board);
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 31%; height: 100dvh; overflow: hidden;
+  transition: grid-template-columns .6s var(--ease);
+}
+body.signed-out { grid-template-columns: minmax(0, 1fr) 48% }
+::selection { background: var(--brass); color: var(--ink) }
+:focus-visible { outline: 3px solid var(--board); outline-offset: 2px }
+.sign :focus-visible { outline-color: var(--brass) }
+ul, ol { list-style: none; padding: 0 }
+h1, h2, h3 { font: 400 1.75rem/1.15 var(--sign); text-wrap: balance }
+h1 { font-size: 2.25rem }
+a { color: inherit; text-underline-offset: 3px }
+main { min-width: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+
+.icon { display: inline-grid; width: 1.25em; height: 1.25em; flex: none; vertical-align: -.25em }
+.icon svg, svg.icon { width: 100%; height: 100% }
+svg.icon { width: 1.25em; height: 1.25em }
+.logo { width: 2.25rem; height: 2.25rem; flex: none; stroke-linecap: round; stroke-linejoin: round }
+.row { display: flex; flex-wrap: wrap; gap: .625rem }
+.problem { color: var(--red); font-weight: 600 }
+.problem:empty { display: none }
+
+/* ---- buttons and fields ---- */
+
+button { font: inherit; font-weight: 600; color: inherit; cursor: pointer; border: 0; background: none; border-radius: .625rem; transition: background .15s, border-color .15s, scale .15s }
+button:active { scale: .97 }
+button:disabled { cursor: default; opacity: .5; scale: 1 }
+.primary, .yes, .outline { min-height: 2.75rem; padding: .375rem 1.125rem; display: inline-flex; align-items: center; justify-content: center; gap: .5rem }
+.primary { background: var(--board); color: var(--enamel) }
+.primary:hover:enabled { background: var(--board-deep) }
+.yes { background: var(--brass); color: var(--ink); font-weight: 700 }
+.yes:hover:enabled { background: oklch(.88 .14 86) }
+.outline { border: 1.5px solid var(--line); background: var(--marble) }
+.outline:hover:enabled { border-color: var(--board) }
+.sign .outline { background: none; border-color: var(--board-line) }
+.sign .outline:hover:enabled { border-color: var(--enamel); background: var(--board-deep) }
+.plain { text-decoration: underline; text-underline-offset: 3px; min-height: 2.75rem; padding: 0; justify-self: start }
+.plain:hover { text-decoration-thickness: 2px }
+
+label { font-weight: 600; font-size: .9375rem; display: grid; gap: .25rem }
+label small { font-weight: 400; color: var(--soft) }
+input, select {
+  font: inherit; font-weight: 400; font-size: 1rem; color: inherit; width: 100%; height: 2.75rem; padding: 0 .75rem;
+  background: var(--marble); border: 1.5px solid var(--line); border-radius: .625rem;
+}
+input:hover, select:hover { border-color: var(--soft) }
+input:focus, select:focus { outline: 3px solid oklch(.365 .078 166 / .25); outline-offset: 0; border-color: var(--board) }
+::placeholder { color: oklch(.50 .04 160); opacity: 1 }
+form { display: grid; gap: 1.125rem }
+fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem }
+legend { font-weight: 600; font-size: .9375rem; margin-bottom: .375rem }
+.profile-fields { display: grid; gap: 1.125rem }
+.pill {
+  position: relative; display: flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; cursor: pointer; background: var(--marble);
+  border: 1.5px solid var(--line); border-radius: .625rem; transition: background .15s;
+}
+.pill input { position: absolute; opacity: 0; width: 1px; height: 1px }
+.pill:hover { border-color: var(--board) }
+.pill:has(:checked) { background: var(--board); border-color: var(--board); color: var(--enamel) }
+.pill:has(:focus-visible) { outline: 3px solid var(--board); outline-offset: 2px }
+
+/* ---- the enamel sign: the board itself, and the preview in the chat ---- */
+
+.sign {
+  position: relative; color: var(--enamel); border-radius: .875rem;
+  background:
+    radial-gradient(circle at 1rem 1rem, var(--board-line) 3px, transparent 3.5px) 0 0 / 2rem 2rem no-repeat,
+    radial-gradient(circle at 1rem 1rem, var(--board-line) 3px, transparent 3.5px) 100% 0 / 2rem 2rem no-repeat,
+    radial-gradient(circle at 1rem 1rem, var(--board-line) 3px, transparent 3.5px) 0 100% / 2rem 2rem no-repeat,
+    radial-gradient(circle at 1rem 1rem, var(--board-line) 3px, transparent 3.5px) 100% 100% / 2rem 2rem no-repeat,
+    var(--board);
+  box-shadow: inset 0 1px oklch(1 0 0 / .16), 0 12px 28px -14px oklch(.25 .06 166 / .55);
+}
+/* The painted line that runs around a sign and curves in around its screws. */
+.sign::before { content: ""; position: absolute; inset: .5rem; border: 1.5px solid var(--board-line); border-radius: 1.125rem; corner-shape: scoop; pointer-events: none }
+
+/* ---- board ---- */
+
+#board { margin: .875rem .875rem .875rem 0; display: grid; min-height: 0 }
+#board-body { overflow-y: auto; margin: .625rem; padding: 1.75rem 1.5rem; display: grid; align-content: start; gap: 1.75rem; scrollbar-width: thin; scrollbar-color: var(--board-line) transparent }
+#board section { display: grid; gap: .75rem }
+#board section + section { border-top: 1.5px solid var(--board-line); padding-top: 1.5rem }
+#board p { color: var(--enamel-soft) }
+#bar { display: none }
+
+#rules { display: grid; gap: .5rem }
+#rules li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; animation: paint .7s var(--ease) backwards }
+#rules span { font-weight: 700; font-stretch: 78%; font-size: 1.375rem; line-height: 1.2; letter-spacing: .02em; text-transform: uppercase }
+#rules small { font-size: .9375rem; font-weight: 600; color: var(--brass) }
+@keyframes paint { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 -1rem 0 0) } }
+.signed-in #promise, .signed-out #cart { display: none }
+
+#cart-lines { display: grid; gap: .875rem }
+#cart-lines li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 3.75rem; align-items: center; gap: .625rem }
+#cart-lines small { display: block; color: var(--brass); font-weight: 600 }
+#cart-restaurant { margin-bottom: .875rem }
+#cart-warnings li { display: flex; gap: .5rem; margin-top: .75rem; color: var(--brass) }
+.price { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600 }
+.sum { display: flex; align-items: baseline; gap: .625rem; margin: 1.125rem 0 }
+.sum strong { font-size: 1.75rem; line-height: 1; font-weight: 700; color: var(--enamel) }
+.stepper { display: inline-flex; align-items: center; border: 1.5px solid var(--board-line); border-radius: .625rem }
+.stepper button { width: 2.25rem; height: 2.25rem; display: grid; place-items: center }
+.stepper button:hover { background: color-mix(in oklch, currentColor 14%, transparent) }
+.stepper output { min-width: 1.25rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums }
+#decide { background: var(--board-deep); border-radius: .625rem; padding: 1rem; display: grid; gap: .875rem }
+#decide p { color: var(--enamel) }
+#decide .row:empty, #cart:has(#decide:not([hidden])) #cart-actions { display: none }
+#share { display: grid; gap: .625rem }
+.copy { display: flex; gap: .5rem }
+.sign input { background: var(--board-deep); border-color: var(--board-line); color: var(--enamel) }
+
+#stages { display: grid; gap: .375rem }
+#stages li { display: flex; align-items: center; gap: .75rem; color: var(--enamel-soft) }
+#stages li::before { content: ""; width: .875rem; height: .875rem; border-radius: 50%; border: 2px solid var(--board-line); flex: none }
+#stages .past::before { background: var(--enamel-soft); border-color: var(--enamel-soft) }
+#stages .now { color: var(--enamel); font-weight: 700 }
+#stages .now::before { background: var(--brass); border-color: var(--brass); animation: pulse 1.6s ease-in-out infinite }
+#cancel { justify-self: start }
+@keyframes pulse { 50% { opacity: .45 } }
+
+/* The veg mark: a green dot, a brown triangle, or an amber oval for egg, each in a square. */
+.mark { width: 1rem; height: 1rem; flex: none; border: 1.5px solid; border-radius: 2px; background: var(--marble); display: grid; place-items: center; color: var(--veg) }
+.mark::before { content: ""; width: .5rem; height: .5rem; background: currentColor; border-radius: 50% }
+.mark.nonveg { color: oklch(.45 .13 35) }
+.mark.nonveg::before { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%) }
+.mark.egg { color: oklch(.62 .14 70) }
+.mark.egg::before { height: .625rem; width: .4375rem }
+
+/* ---- signed out ---- */
+
+#welcome { padding: 2rem clamp(1.5rem, 6vw, 6rem); display: grid; align-content: start; gap: 1.25rem }
+#welcome > * { width: 100%; max-width: 33rem; justify-self: center }
+.brand { font: 400 1.5rem/1 var(--sign); display: flex; align-items: center; gap: .5rem; text-decoration: none; color: var(--board) }
+.pitch { display: grid; gap: 1.25rem; justify-items: start; padding: clamp(1rem, 9vh, 7rem) 0 1rem }
+.pitch h1 { font-size: 3.25rem; line-height: 1.05 }
+.said { font-size: 1.375rem; line-height: 1.45; background: var(--marble); padding: 1rem 1.25rem; border-radius: 1.125rem 1.125rem 1.125rem .25rem }
+mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--brass); text-decoration-thickness: .2em; text-underline-offset: .2em; text-decoration-skip-ink: none }
+.hint { color: var(--soft); font-size: .9375rem }
+#demo { min-height: 3.25rem; padding-inline: 2rem; font-size: 1.125rem }
+#welcome details { border-top: 1.5px solid var(--line) }
+#welcome details:last-of-type { border-bottom: 1.5px solid var(--line) }
+summary { cursor: pointer; list-style: none }
+summary::-webkit-details-marker { display: none }
+#welcome summary { display: flex; justify-content: space-between; align-items: center; min-height: 3rem; font-weight: 600 }
+details[open] > summary .icon:last-child { rotate: 180deg }
+#welcome form { padding: .5rem 0 1.5rem }
+
+.signed-out #board { margin: 1.5rem 1.5rem 1.5rem 0 }
+.signed-out #board-body { align-content: center; padding: 3rem clamp(2rem, 4vw, 4rem) }
+.signed-out #board h2 { font-size: 3rem }
+.signed-out #rules { gap: 1rem; margin: 1.5rem 0 2rem }
+.signed-out #rules span { font-size: clamp(2rem, 3.3vw, 3.25rem) }
+.signed-out #rules li:nth-child(1) { animation-delay: .2s }
+.signed-out #rules li:nth-child(2) { animation-delay: .5s }
+.signed-out #rules li:nth-child(3) { animation-delay: .8s }
+.signed-out #rules li:nth-child(4) { animation-delay: 1.1s }
+.signed-out #promise { max-width: 26rem; font-size: 1.0625rem }
+
+/* The group page uses the same layout, with a menu in place of the pitch. */
+#welcome > h1 { padding-top: clamp(.5rem, 4vh, 3rem) }
+#welcome article { max-width: 40rem; padding-block: .25rem }
+.signed-out #cart-lines li { grid-template-columns: auto minmax(0, 1fr) auto 3.75rem }
+
+/* ---- signed in ---- */
+
+#app { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0 }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .875rem 1.75rem }
+nav { display: flex; gap: .25rem }
+nav a { display: flex; align-items: center; gap: .375rem; min-height: 2.75rem; padding: 0 .875rem; border-radius: .625rem; text-decoration: none; font-weight: 600 }
+nav a:hover { background: var(--wall-deep) }
+nav a[aria-current] { background: var(--board); color: var(--enamel) }
+#app > main:not(#chat) { padding: 1.25rem 1.75rem 3rem; display: grid; align-content: start; gap: 1rem }
+:where(#app > main:not(#chat)) > * { width: 100%; max-width: 46rem; justify-self: center }
+
+/* ---- chat ---- */
+
+#chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden }
+#scroll { overflow-y: auto; padding: 1rem 1.75rem; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+#scroll > * { max-width: 44rem; margin-inline: auto }
+#chat-empty { padding-top: 12vh; display: grid; gap: 1.5rem }
+#chat-empty h1 { font-size: 2.75rem }
+#ideas { display: grid; justify-items: start; gap: .625rem }
+#ideas button { min-height: 2.75rem; padding: .375rem 1.125rem; background: var(--marble); border-radius: 1.125rem 1.125rem 1.125rem .25rem; font-weight: 500; font-size: 1.0625rem; text-align: left }
+#ideas button:hover { background: var(--wall-deep) }
+#log { display: grid; gap: .625rem }
+#chat-empty:not([hidden]) + #log { margin-top: 1.5rem }
+#log > li { min-width: 0 }
+#log > .user { justify-self: end; max-width: 80%; margin-top: 1.25rem; padding: .625rem 1.125rem; background: var(--marble); border-radius: 1.125rem 1.125rem .25rem 1.125rem; font-size: 1.0625rem; overflow-wrap: anywhere }
+#log > .genie, .question p { font-size: 1.125rem; line-height: 1.5; max-width: 38rem; margin-top: .375rem; white-space: pre-line }
+.question { display: grid; gap: .75rem }
+.question p { font-weight: 600 }
+#log > .problem { display: flex; gap: .625rem; align-items: baseline }
+#log > .news { color: var(--board); font-weight: 600; display: flex; gap: .625rem; align-items: center }
+
+.step summary { display: flex; align-items: center; gap: .625rem; color: var(--soft); padding: .125rem 0; border-radius: .375rem }
+.step summary span:nth-child(2) { min-width: 0 }
+.step summary small { margin-left: auto; font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap }
+.step summary .icon:last-child { opacity: .6; transition: rotate .2s var(--ease) }
+.step summary:hover { color: var(--ink) }
+.step.running summary { animation: pulse 1.2s ease-in-out infinite }
+.step.refused summary { color: var(--red); font-weight: 600 }
+pre { font: .8125rem/1.5 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; background: var(--marble); border-radius: .625rem; padding: .875rem 1rem; margin-top: .375rem; max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
+
+.preview { width: 100%; max-width: 27rem; padding: 1.75rem 1.625rem; display: grid; gap: .75rem; margin-block: .5rem; animation: hang .45s var(--ease) }
+.preview h3 { font-size: 1.5rem }
+.preview li { display: flex; justify-content: space-between; gap: 1rem }
+.preview .sum { margin: .25rem 0 0; flex-wrap: wrap }
+.preview p { color: var(--enamel-soft) }
+.preview .ask { color: var(--brass); display: flex; gap: .5rem; font-weight: 600 }
+.preview .row { margin-top: .375rem }
+@keyframes hang { from { opacity: 0; translate: 0 -.75rem } }
+
+#thinking { display: flex; align-items: center; gap: .625rem; margin-top: 1rem; color: var(--soft); font-weight: 600 }
+#thinking .logo { animation: simmer 1.4s ease-in-out infinite; color: var(--board) }
+@keyframes simmer { 50% { translate: 0 -3px; rotate: 3deg } }
+
+#composer { display: flex; gap: .5rem; align-items: center; width: min(44rem, 100% - 3.5rem); margin: .5rem auto 1.25rem; padding: .375rem; background: var(--marble); border: 1.5px solid var(--line); border-radius: 1rem }
+#composer:focus-within { border-color: var(--board); box-shadow: 0 0 0 3px oklch(.365 .078 166 / .2) }
+#message { border: 0; background: none; outline: none; font-size: 1.0625rem }
+#composer button { width: 2.75rem; padding: 0; flex: none; display: grid; place-items: center }
+#mic.listening { background: var(--brass) }
+
+/* ---- menu ---- */
+
+#search { grid-template-columns: repeat(4, 1fr); gap: .875rem }
+#search .wide { grid-column: 1 / -1 }
+#search-note { color: var(--soft) }
+#search-note:empty { display: none }
+#results { display: grid; gap: 1.75rem }
+article { background: var(--marble); border-radius: .875rem; padding: 1.25rem 1.5rem .75rem }
+article h2 { font: 700 1.25rem/1.3 Anek }
+.about { color: var(--soft); margin-bottom: .5rem }
+.about .icon { color: oklch(.68 .14 75); margin-right: .125rem }
+.dish { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.75rem 3.5rem 7rem; align-items: center; gap: .75rem; min-height: 3.5rem; padding: .375rem 0; border-top: 1px solid var(--wall-deep) }
+#dishes .dish:first-child { border-top: 0 }
+.dish .eta { color: var(--soft); text-align: right; font-variant-numeric: tabular-nums }
+.dish > :last-child { justify-self: end }
+.add { min-height: 2.25rem }
+.spice { color: var(--red); margin-left: .375rem; white-space: nowrap; font-size: .875rem }
+.spice .icon { width: .875em }
+.blocked .name, .blocked .price, .blocked .eta { color: var(--soft) }
+.why { color: var(--red); font-weight: 600; font-size: .9375rem; text-align: right }
+.why .icon { margin-right: .25rem }
+
+/* ---- connect ---- */
+
+#token-box { display: grid; gap: 1rem }
+dl { display: grid; gap: .5rem }
+dt { display: flex; justify-content: space-between; align-items: center; font-weight: 600; margin-top: .75rem }
+dt button { min-height: 2.25rem }
+dd { margin: 0 }
+dd pre { margin: 0 }
+
+/* ---- phone and tablet: the board becomes a sheet that slides up from a bar ---- */
+
+@media (max-width: 60rem) {
+  body, body.signed-out { grid-template-columns: minmax(0, 1fr) }
+  .pitch h1, #chat-empty h1 { font-size: 2.25rem }
+  header { padding: .5rem .75rem }
+  header .brand span { display: none }
+  nav { gap: 0 }
+  nav a { padding: 0 .75rem }
+  #scroll { padding: .75rem 1rem }
+  #composer { width: calc(100% - 1.5rem); margin-bottom: .75rem }
+  #app { padding-bottom: 3.75rem }
+  #app > main:not(#chat) { padding: 1rem }
+  #search { grid-template-columns: 1fr 1fr }
+  .dish { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .25rem .625rem; padding: .75rem 0 }
+  .dish .eta { grid-row: 2; grid-column: 2; text-align: left }
+  .dish > :last-child { grid-row: 1 / 3; grid-column: 4 }
+  .dish .why { grid-row: 2; grid-column: 3 / 5 }
+  article { padding: 1rem 1rem .5rem }
+
+  /* Signed out, the board simply follows the text. */
+  body.signed-out { display: block; height: auto; overflow: visible }
+  .signed-out #welcome { padding: 1.25rem 1.25rem 1.5rem; overflow: visible }
+  .signed-out #board { margin: 0 .75rem 1rem }
+  .signed-out #board-body { padding: 2rem 1.5rem }
+  .signed-out #board h2 { font-size: 2.25rem }
+  .signed-out #rules span { font-size: 1.625rem }
+
+  .signed-in #board { position: fixed; inset: auto 0 0; margin: 0; border-radius: 1.125rem 1.125rem 0 0; max-height: 88dvh; grid-template-rows: 3.75rem minmax(0, 1fr); translate: 0 calc(100% - 3.75rem); transition: translate .4s var(--ease); background: var(--board) }
+  .signed-in #board::before { display: none }
+  .board-open #board { translate: 0 }
+  .signed-in #board-body { margin: 0; padding: .5rem 1.25rem 1.5rem; visibility: hidden; transition: visibility .4s }
+  .board-open #board-body { visibility: visible }
+  .signed-in #bar { display: flex; align-items: center; gap: .625rem; padding: 0 1.25rem; font-weight: 700; font-size: 1.0625rem; border-radius: 1.125rem 1.125rem 0 0 }
+  #bar .icon:last-child { margin-left: auto; rotate: 180deg; transition: rotate .3s }
+  .board-open #bar .icon:last-child { rotate: 0deg }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important }
+}

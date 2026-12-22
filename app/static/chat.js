@@ -1,0 +1,206 @@
+// The conversation with Genie: sends a message, then shows the events of the reply as they arrive.
+
+import { $, api, count, h, icon, label, rupees } from "./common.js";
+import * as board from "./board.js";
+
+let busy = false;
+let words = null;         // the paragraph Genie is writing now
+const steps = new Map();  // tool call id -> its line in the chat
+
+// ---- sending ----
+
+export async function send(text, spoken = false) {
+  if (busy || !text.trim()) return;
+  busy = true;
+  closeOldButtons();
+  board.clearMarks();
+  show({ type: "user", text: text.trim() });
+  $("thinking").hidden = false;
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text.trim() }),
+    });
+    if (!response.ok) throw new Error("Genie could not read that. Please try again.");
+    for await (const event of readEvents(response)) {
+      show(event);
+      await updateBoard(event);
+    }
+  } catch (error) {
+    show({ type: "error", message: navigator.onLine ? error.message : "You are offline. Please try again when you are connected." });
+  }
+  $("thinking").hidden = true;
+  busy = false;
+  if (spoken) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(lastWords()), { lang: "en-IN" }));
+}
+
+/** Server-sent events from a POST request (EventSource can only do GET). */
+async function* readEvents(response) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    const events = buffer.split("\n\n");
+    buffer = events.pop();  // the last one may be incomplete
+    for (const event of events) yield JSON.parse(event.slice("data: ".length));
+  }
+}
+
+// ---- showing ----
+
+function add(element) {
+  $("log").append(element);
+  if (!element.classList.contains("news")) $("chat-empty").hidden = true;  // news alone is not a conversation yet
+  $("scroll").scrollTop = $("scroll").scrollHeight;
+  return element;
+}
+
+/** Show one event. Also used to rebuild the chat after a reload. */
+export function show(event) {
+  if (event.type === "text") {
+    words ??= add(h("li", { class: "genie" }));
+    words.append(event.text.replaceAll("*", ""));  // some models write **bold** anyway
+    $("scroll").scrollTop = $("scroll").scrollHeight;
+    return;
+  }
+  words = null;
+  if (event.type === "user") add(h("li", { class: "user" }, event.text));
+  if (event.type === "tool") showStep(event);
+  if (event.type === "question") {
+    add(h("li", { class: "question" }, h("p", {}, event.question),
+      h("div", { class: "row" }, event.options.map((option) => h("button", { class: "outline", onclick: () => send(option) }, option)))));
+  }
+  if (event.type === "error") {
+    add(h("li", { class: "problem", role: "alert" }, icon("alert"), h("p", {}, event.message, " ", h("a", { href: "#menu" }, "Open the menu"))));
+  }
+}
+
+const lastWords = () => [...$("log").querySelectorAll(".genie, .question p")].at(-1)?.textContent ?? "";
+
+/** A question or preview can only be answered while it is the latest one. */
+export const closeOldButtons = () => $("log").querySelectorAll("button").forEach((button) => (button.disabled = true));
+
+// ---- what Genie did ----
+
+const amount = (n, name) => (n > 1 ? `${n} × ${name}` : name);
+const inCart = (cart, id) => cart.items.find((item) => item.dish_id === id);
+
+// Tool name -> [icon, text while it runs, text when it is done].
+const STEPS = {
+  search_restaurants: ["search", "Searching the menus", (sent, got) => {
+    const wanted = [sent.query ?? sent.cuisine, sent.min_spice >= 3 && "spicy", sent.max_spice <= 1 && "mild", sent.veg_only && "veg",
+      sent.max_price && `up to ${rupees(sent.max_price)}`, sent.max_eta_minutes && `within ${sent.max_eta_minutes} min`].filter(Boolean);
+    const hidden = Object.values(got.left_out).reduce((a, b) => a + b, 0);
+    return `Searched ${got.filters_from_profile.city}${wanted.length ? ` for ${wanted.join(", ")}` : ""}: `
+      + `${count(got.restaurants.length, "restaurant")} found${hidden ? `, ${count(hidden, "dish")} kept out` : ""}`;
+  }],
+  get_menu: ["list", "Reading a menu", (sent, got) => `Read the menu of ${got.restaurant.name}`],
+  add_to_cart: ["plus", "Adding to the cart", (sent, got) => `Added ${amount(sent.quantity, inCart(got, sent.dish_id).name)}`],
+  update_cart_item: ["bag", "Changing the cart", (sent, got) =>
+    sent.quantity ? `Changed the cart to ${amount(sent.quantity, inCart(got, sent.dish_id).name)}` : "Removed a dish from the cart"],
+  view_cart: ["bag", "Looking at the cart", () => "Looked at the cart"],
+  preview_order: ["bag", "Preparing the order", () => "Prepared the order. It needs your yes"],
+  place_order: ["check", "Placing the order", (sent, got) => `Placed order ${got.order_id}`],
+  track_order: ["clock", "Checking the order", (sent, got) => `Checked the order: ${got.status.toLowerCase().replaceAll("_", " ")}`],
+  cancel_order: ["stop", "Cancelling the order", () => "Cancelled the order"],
+  get_usual: ["history", "Looking up your usual", (sent, got) => got.dishes.length ? "Looked up your usual" : "No past orders to go by"],
+  add_allergy: ["alert", "Saving your allergy", (sent, got) => `Your allergies: ${got.allergens.map(label).join(", ")}`],
+};
+
+/** One tool call: a plain sentence, with the exact request and answer behind it. */
+function showStep({ id, name, arguments: sent, status, result, ms }) {
+  const [image, doing, done] = STEPS[name] ?? ["alert", name, () => name];  // an AI can make up a tool name
+  const text = status === "running" ? doing : status === "done" ? done(sent, result) : refusal(result);
+  const line = h("li", { class: `step ${status}` },
+    h("details", {},
+      h("summary", {}, icon(status === "refused" ? "stop" : image), h("span", {}, text), h("small", {}, ms != null ? `${ms} ms` : ""), icon("chevron")),
+      h("pre", {}, `${name}(${JSON.stringify(sent, null, 1)})\n\n${typeof result === "string" ? result : JSON.stringify(result, null, 1) ?? ""}`)));
+  if (steps.has(id)) steps.get(id).replaceWith(line); else add(line);
+  steps.set(id, line);
+  if (status === "done" && name === "preview_order") add(previewCard(result));
+}
+
+/** "CODE: what happened. Ask the user..." The last part is meant for the AI, so people do not see it here. */
+const refusal = (result) => result.startsWith("NOT_ALLOWED") ? "Stopped: no order without your yes"
+  : result.replace(/^\w+: /, "").split(/ (?:Ask|Call|Tell) /)[0];
+
+function previewCard(preview) {
+  const expired = new Date(preview.expires_at) < new Date();
+  return h("li", { class: "sign preview" },
+    h("h3", {}, "Ready to order?"),
+    h("ul", {}, preview.items.map((item) => h("li", {}, h("span", {}, amount(item.quantity, item.name)), h("span", { class: "price" }, rupees(item.line_total))))),
+    h("p", { class: "sum" }, h("strong", {}, rupees(preview.total)), ` from ${preview.restaurant}, about ${preview.eta_minutes} min`),
+    h("p", {}, `To ${preview.deliver_to}`),
+    preview.ask_reasons.map((reason) => h("p", { class: "ask" }, icon("alert"), reason)),
+    expired ? h("p", { class: "ask" }, "This preview has expired. Ask Genie for a new one.")
+      : h("div", { class: "row" },
+        h("button", { class: "yes", onclick: () => send("Yes, place the order") }, "Yes, place the order"),
+        h("button", { class: "outline", onclick: () => $("message").focus() }, "Change it")));
+}
+
+/** Keep the green board in step with what the tools just did. */
+async function updateBoard({ type, name, status, result, arguments: sent }) {
+  if (type !== "tool" || status === "running") return;
+  if (status === "refused") {
+    const [, allergen, diet] = result.match(/contains (\w+),|fit a (\w+) diet/) ?? [];
+    board.markRule(allergen ?? diet, "stopped a dish");
+    if (result.startsWith("ASK_USER")) board.markRule("budget", "asking you");
+    if (result.startsWith("NOT_ALLOWED")) board.markRule("yes", "stopped Genie");
+    return;
+  }
+  if (name === "search_restaurants") Object.entries(result.left_out).forEach(([rule, n]) => board.markRule(rule, `${count(n, "dish")} kept out`));
+  if (["add_to_cart", "update_cart_item", "view_cart", "preview_order"].includes(name)) board.showCart(result);
+  if (name === "preview_order") {
+    board.markRule("yes", "waiting for you");
+    if (sent.max_total) board.markRule("budget", `${rupees(sent.max_total)} this time`);
+    if (result.ask_reasons.length) board.markRule("budget", "will ask you");
+  }
+  if (name === "place_order") {
+    board.markRule("yes", "you said yes");
+    await board.refreshCart();
+    board.track(result.order_id);
+  }
+  if (name === "add_allergy") board.showRules(await api("GET", "/me"));
+}
+
+// Order updates arrive from the server on their own, not from Genie.
+const NEWS = {
+  ACCEPTED: "accepted your order", PREPARING: "is preparing your food", OUT_FOR_DELIVERY: "has sent your food. It is on the way",
+  DELIVERED: "delivered your order. Enjoy", CANCELLED: "cancelled your order",
+};
+
+export function startChat() {
+  document.addEventListener("order", ({ detail: order }) => {
+    if (NEWS[order.status]) add(h("li", { class: "news" }, icon("bell"), `${order.restaurant} ${NEWS[order.status]}.`));
+  });
+  $("composer").onsubmit = (event) => {
+    event.preventDefault();
+    if (busy) return;
+    send($("message").value);
+    $("message").value = "";
+  };
+  startVoice();
+}
+
+/** Voice ordering, where the browser can listen. A spoken message gets a spoken reply. */
+function startVoice() {
+  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+  if (!Recognition) return;
+  $("mic").hidden = false;
+  $("mic").onclick = () => {
+    const ears = Object.assign(new Recognition(), { lang: "en-IN", interimResults: true });
+    ears.onstart = () => $("mic").classList.add("listening");
+    ears.onend = () => $("mic").classList.remove("listening");
+    ears.onerror = ({ error }) => {
+      if (error !== "no-speech") show({ type: "error", message: "The microphone is not available here. You can type instead." });
+    };
+    ears.onresult = ({ results }) => {
+      $("message").value = results[0][0].transcript;
+      if (!results[0].isFinal) return;
+      send($("message").value, true);
+      $("message").value = "";
+    };
+    ears.start();
+  };
+}

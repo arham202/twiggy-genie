@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Join the order, Twiggy Genie</title>
+  <meta name="theme-color" content="#d9efe0">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/group.js"></script>
+</head>
+<body class="signed-out">
+
+<main id="welcome">
+  <p class="brand"><svg class="logo"><use href="/static/icons.svg#logo"></use></svg>Twiggy Genie</p>
+  <h1 id="title">One moment</h1>
+  <p id="about"></p>
+  <form id="join" hidden>
+    <label>Your name <input name="name" autocomplete="given-name" maxlength="20" required></label>
+    <fieldset><legend>I eat</legend>
+      <label class="pill"><input type="radio" name="diet" value="nonveg" checked>Everything</label>
+      <label class="pill"><input type="radio" name="diet" value="eggetarian">Veg and egg</label>
+      <label class="pill"><input type="radio" name="diet" value="veg">Vegetarian</label>
+      <label class="pill"><input type="radio" name="diet" value="jain">Jain</label>
+    </fieldset>
+    <fieldset><legend>I am allergic to</legend>
+      <label class="pill"><input type="checkbox" name="allergens" value="dairy">Dairy</label>
+      <label class="pill"><input type="checkbox" name="allergens" value="gluten">Gluten</label>
+      <label class="pill"><input type="checkbox" name="allergens" value="soy">Soy</label>
+      <label class="pill"><input type="checkbox" name="allergens" value="peanut">Peanut</label>
+      <label class="pill"><input type="checkbox" name="allergens" value="tree_nut">Tree nut</label>
+      <label class="pill"><input type="checkbox" name="allergens" value="egg">Egg</label>
+      <label class="pill"><input type="checkbox" name="allergens" value="shellfish">Shellfish</label>
+    </fieldset>
+    <button class="primary">Show me the menu</button>
+  </form>
+  <p class="problem" id="problem" role="alert"></p>
+  <article id="menu-card" hidden><ul id="dishes"></ul></article>
+</main>
+
+<aside id="board" class="sign" aria-label="Your rules and the shared order">
+  <div id="board-body">
+    <section>
+      <h2>House rules</h2>
+      <ul id="rules"></ul>
+    </section>
+    <section id="table" hidden>
+      <h2>On the table</h2>
+      <ul id="cart-lines"></ul>
+      <p class="sum"><strong id="cart-total"></strong><span id="cart-eta"></span></p>
+    </section>
+  </div>
+</aside>
+
+</body>
+</html>
