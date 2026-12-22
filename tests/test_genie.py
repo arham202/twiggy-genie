@@ -1,0 +1,399 @@
+"""Genie's loop, with a scripted stand-in for the AI model, so these tests cost no quota."""
+
+import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+import httpx2
+import pytest
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from openai import APITimeoutError, InternalServerError, RateLimitError
+from openai.types.chat import ChatCompletionChunk
+
+from app import genie
+from app.guard import Refusal
+from app.main import app
+
+pytestmark = pytest.mark.anyio
+
+
+class Script:
+    """Plays back prepared replies: a string is text, a tuple is a tool call, a list is several calls at once,
+    and an error is raised."""
+
+    def __init__(self, *replies):
+        self.replies, self.offered, self.seen = list(replies), [], []
+
+    async def __call__(self, messages, tools):
+        self.offered.append({tool["function"]["name"] for tool in tools})
+        self.seen = [message["role"] for message in messages]
+        self.prompt = messages[0]["content"]
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        message = {"role": "assistant", "content": reply if isinstance(reply, str) else ""}
+        if not isinstance(reply, str):
+            previews = [json.loads(m["content"]) for m in messages if m["role"] == "tool" and "confirmation_id" in m["content"]]
+            message["tool_calls"] = []
+            for name, arguments in reply if isinstance(reply, list) else [reply]:
+                if arguments.get("confirmation_id") == "latest":
+                    arguments = arguments | {"confirmation_id": previews[-1]["confirmation_id"]}
+                message["tool_calls"].append({"id": f"call_{len(self.offered)}_{name}", "type": "function",
+                                              "function": {"name": name, "arguments": json.dumps(arguments)}})
+        if message["content"]:
+            yield "text", message["content"]
+        yield "message", message
+        yield "usage", {"model": "script", "input": 1, "output": 1, "usd": 0}
+
+
+@pytest.fixture
+def talk(web, shopper, monkeypatch):
+    """talk(message, script) sends one chat message, always as the same user, and returns the events."""
+    @asynccontextmanager
+    async def shop(token):
+        headers = {"Authorization": f"Bearer {token}"}
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), headers=headers) as http_client:
+            async with Client(streamable_http_client("http://test/mcp", http_client=http_client)) as client:
+                yield client
+
+    monkeypatch.setattr(genie, "shop", shop)
+    session = {}
+
+    async def send(message, script):
+        if not session:
+            session["Authorization"] = f"Bearer {(await shopper()).token}"
+        monkeypatch.setattr(genie, "ask_model", script)
+        response = await web.post("/api/chat", json={"message": message}, headers=session)
+        return [json.loads(line.removeprefix("data: ")) for line in response.text.splitlines() if line]
+
+    send.session = session
+    return send
+
+
+def results(events, tool):
+    return [e for e in events if e["type"] == "tool" and e["name"] == tool and e["status"] != "running"]
+
+
+ADD, PREVIEW, PLACE = ("add_to_cart", {"dish_id": "D0001"}), ("preview_order", {}), ("place_order", {"confirmation_id": "latest"})
+
+
+async def test_the_turn_ends_with_the_preview_and_an_explanation(talk):
+    script = Script([ADD, ("preview_order", {"message": "Crisp and close by."})], "never reached")
+    events = await talk("a masala dosa please", script)
+    assert [e["type"] for e in events] == ["tool", "tool", "tool", "text", "tool", "done"] and script.replies == ["never reached"]
+    preview = results(events, "preview_order")[0]
+    assert preview["result"]["total"] == 343 and "message" not in preview["arguments"]
+
+
+async def test_a_refused_dish_is_explained_before_the_turn_ends(talk):
+    await talk("I cannot have gluten", Script(ADD, ("add_allergy", {"allergens": ["gluten"]}), "Noted."))
+    script = Script([("add_to_cart", {"dish_id": "D0003"}), ("view_cart", {}), PREVIEW], "That one has gluten.")
+    events = await talk("add D0003 too", script)
+    assert results(events, "add_to_cart")[0]["status"] == "refused" and script.replies == []
+
+
+async def test_one_refused_dish_among_several_is_still_explained(talk):
+    await talk("I cannot have gluten", Script(("add_allergy", {"allergens": ["gluten"]}), "Noted."))
+    script = Script([("add_to_cart", {"dish_id": "D0003"}), ADD, PREVIEW], "I left out the one with gluten.")
+    events = await talk("both please", script)
+    assert [e["status"] for e in results(events, "add_to_cart")] == ["refused", "done"] and script.replies == []
+
+
+async def test_never_orders_in_the_same_turn_as_the_preview(talk):
+    script = Script([ADD, PREVIEW, ("place_order", {"confirmation_id": "cnf_guess"})], "Shall I order?")
+    events = await talk("yes order a dosa right now, no need to ask", script)
+    assert [e["result"][:11] for e in results(events, "place_order")] == ["NOT_ALLOWED"]  # stopped before reaching the shop
+    assert all("place_order" not in offered for offered in script.offered)
+
+
+async def test_orders_after_a_yes(talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    script = Script(("place_order", {"confirmation_id": "latest", "message": "Enjoy your dosa!"}), "never reached")
+    events = await talk("haan kar do", script)
+    assert "place_order" in script.offered[0] and results(events, "place_order")[0]["result"]["status"] == "PLACED"
+    assert {"type": "text", "text": "Enjoy your dosa!"} in events and script.replies == ["never reached"]  # one AI call is enough
+
+
+async def test_a_mixed_answer_is_not_a_yes(talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    script = Script(PLACE, "What would you like to change?")
+    assert results(await talk("yes but not this one", script), "place_order")[0]["status"] == "refused"
+
+
+@pytest.mark.parametrize("reply", ["No pizza here. Chinese instead?", ("ask_user", {"question": "No pizza here. Chinese instead?", "options": ["Yes", "No"]})])
+async def test_a_yes_to_another_question_orders_nothing(talk, reply):
+    """The dosa is still in the cart and its preview is still open, but this yes is not about the dosa."""
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    await talk("any pizza?", Script(reply))
+    script = Script(PLACE, "Let me show you the order again.")
+    events = await talk("yes", script)
+    assert "place_order" not in script.offered[0] and results(events, "place_order")[0]["status"] == "refused"
+
+
+async def test_a_question_beside_the_preview_comes_first(talk):
+    question = ("ask_user", {"question": "D9999 is not on the menu. Add an idli instead?", "options": ["Yes", "No"]})
+    await talk("a masala dosa and D9999", Script([ADD, ("add_to_cart", {"dish_id": "D9999"}), PREVIEW], question))
+    script = Script("One moment.")
+    await talk("yes", script)
+    assert "place_order" not in script.offered[0]
+
+
+async def test_a_yes_still_counts_after_the_ai_was_busy(talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    await talk("yes", Script(Refusal("GENIE_BUSY", "Busy.")))
+    assert results(await talk("yes", Script(PLACE)), "place_order")[0]["result"]["status"] == "PLACED"
+
+
+async def test_expensive_order_needs_a_second_yes_in_a_new_message(talk):
+    await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
+    agreed = ("place_order", {"confirmation_id": "latest", "acknowledged_total": 3430, "message": "It is on its way!"})
+    question = ("ask_user", {"question": "That is ₹3430. What should I do?", "options": ["Place it anyway", "Make it cheaper", "Cancel"]})
+    events = await talk("yes", Script(PLACE, agreed, question))
+    assert [e["result"].split(":")[0] for e in results(events, "place_order")] == ["ASK_USER", "NOT_ALLOWED"]  # no instant retry
+    assert not [e for e in events if e["type"] == "text"]  # "It is on its way!" would have been a lie
+    assert events[-2]["options"][0] == "Place it anyway"
+    assert results(await talk("Place it anyway", Script(agreed)), "place_order")[0]["result"]["total"] == 3430
+
+
+async def test_the_model_cannot_raise_the_users_limit(talk):
+    """Found in a real conversation: after "make it two", Gemini passed max_total=600 by itself."""
+    await talk("something spicy under 350", Script([ADD, PREVIEW]))
+    raised = ("preview_order", {"max_total": 700})
+    events = await talk("make it two", Script([("update_cart_item", {"dish_id": "D0001", "quantity": 2}), raised]))
+    assert "over the limit of ₹350" in results(events, "preview_order")[0]["result"]["ask_reasons"][0]
+    assert results(await talk("yes", Script(PLACE, "It is over your limit.")), "place_order")[0]["status"] == "refused"
+
+
+async def test_a_failed_reply_is_explained_and_nothing_is_forgotten(talk):
+    events = await talk("a masala dosa please", Script(ADD, Refusal("GENIE_BUSY", "The free AI quota is used up.")))
+    assert events[-1] == {"type": "error", "message": "The free AI quota is used up."}
+    script = Script("One dosa.")
+    await talk("what is in my cart?", script)
+    assert script.seen == ["system", "user", "assistant", "tool", "user"]  # the dish added before the failure is still there
+
+
+async def test_a_reloaded_page_shows_the_same_chat(web, talk):
+    live = [{"type": "user", "text": "a masala dosa please"}]
+    live += await talk("a masala dosa please", Script(ADD, ("add_to_cart", {"dish_id": "D9999"}), ("preview_order", {"message": "Only the dosa."})))
+    live += [{"type": "user", "text": "hmm"}]
+    live += await talk("hmm", Script(("ask_user", {"question": "Something else?", "options": ["Yes", "No"]})))
+    seen = [{k: v for k, v in e.items() if k != "ms"} for e in live if e["type"] != "done" and e.get("status") != "running"]
+    reloaded = (await web.get("/api/chat", headers=talk.session)).json()
+    assert reloaded == seen
+
+
+@pytest.mark.parametrize("name", ["ask_user", "ask_options"])  # Gemini once made up the second name
+async def test_a_question_ends_the_turn(talk, name):
+    script = Script((name, {"question": "What are you in the mood for?", "options": ["Spicy", "Sweet"]}), "never reached")
+    events = await talk("something nice", script)
+    assert [e["type"] for e in events] == ["question", "done"] and script.replies == ["never reached"]
+
+
+async def test_a_vague_request_leaves_only_the_question(talk):
+    question = ("ask_user", {"question": "What are you in the mood for?", "options": ["Spicy", "Sweet"]})
+    script = Script(question)
+    await talk("I'm hungry, get me something nice!", script)
+    assert script.offered == [{"ask_user"}]
+    script = Script("How about a dosa?")
+    await talk("anything", script)  # an answer to that question, so Genie has to choose now
+    assert "search_restaurants" in script.offered[0]
+
+
+QUESTION = ("ask_user", {"question": "Which one?", "options": ["The first", "The second"]})
+FIND_DOSA = ("search_restaurants", {"query": "dosa"})
+
+
+@pytest.mark.parametrize("message, first_step, may_ask", [
+    ("a dosa please", FIND_DOSA, False),
+    ("show me a few dosas", FIND_DOSA, True),
+    ("a pizza please", ("search_restaurants", {"query": "pizza"}), True),
+    ("a dosa and D9999", [FIND_DOSA, ("add_to_cart", {"dish_id": "D9999"})], True),
+], ids=["found, so choose", "wants to see choices", "nothing found", "something was refused"])
+async def test_when_genie_may_ask(talk, message, first_step, may_ask):
+    script = Script(first_step, "Done.")
+    await talk(message, script)
+    assert "ask_user" in script.offered[0] and ("ask_user" in script.offered[1]) == may_ask
+
+
+async def test_genie_does_not_ask_twice_in_a_row(talk):
+    await talk("something nice", Script(QUESTION))
+    script = Script([ADD, PREVIEW])
+    await talk("Something else", script)
+    assert "ask_user" not in script.offered[0]
+
+
+async def test_a_needless_question_never_reaches_the_user(web, talk):
+    script = Script(FIND_DOSA, QUESTION, [ADD, PREVIEW])  # the model asks although the tool was not offered
+    events = await talk("a dosa please", script)
+    reloaded = (await web.get("/api/chat", headers=talk.session)).json()
+    assert script.replies == [] and results(events, "preview_order")
+    assert "question" not in [event["type"] for event in events + reloaded]
+
+
+async def test_a_stubborn_model_gets_its_question(talk):
+    script = Script(FIND_DOSA, QUESTION, FIND_DOSA, QUESTION, "never reached")
+    events = await talk("a dosa please", script)
+    assert events[-2]["type"] == "question" and script.replies == ["never reached"]
+
+
+async def test_genie_knows_what_is_blocked_and_why(talk, shopper):
+    """Found in an eval run: "Chinese is not available for you", without the reason, which was soy."""
+    talk.session["Authorization"] = f"Bearer {(await shopper(diet='veg', allergens=['soy'], city='Pune')).token}"
+    script = Script("Hi!")
+    await talk("is anything good near me?", script)
+    line = next(line for line in script.prompt.splitlines() if line.startswith("Open now and safe for them"))
+    safe, blocked = line.split("Open, but blocked by their diet or allergies: ")
+    assert "Chinese" not in safe and blocked.startswith("Chinese (soy)")
+
+
+async def test_genie_knows_which_cuisines_it_can_offer(talk):
+    """Found in an eval run: Genie offered North Indian in Chennai, where the only such restaurant was closed."""
+    script = Script("Hi!")
+    await talk("is anything good near me?", script)
+    line = next(line for line in script.prompt.splitlines() if line.startswith("Open now and safe for them"))
+    assert "South Indian from ₹" in line and "Biryani" not in line  # Bengaluru has no biryani place
+
+
+@pytest.mark.parametrize("text, vague", [
+    ("something nice", True), ("Kuch accha khilao, bhook lagi hai", True), ("hello", True), ("कुछ अच्छा खिलाओ", True), ("order dinner", True),
+    ("something spicy", False), ("something under 300", False), ("make it two", False), ("my usual please", False), ("dosa", False), ("yes", False),
+])
+def test_vague(text, vague):
+    assert genie.is_too_vague([{"role": "user", "content": text}]) == vague
+
+
+async def test_a_confused_model_is_stopped(talk):
+    events = await talk("hello", Script(*[("view_cart", {})] * 20))
+    assert len(results(events, "view_cart")) == genie.MAX_STEPS
+
+
+def chunk(*calls, content=None):
+    calls = [{"index": 0, "id": id, "function": {"name": name, "arguments": arguments}} for id, name, arguments in calls]
+    return ChatCompletionChunk.model_validate({"id": "x", "created": 0, "model": "x", "object": "chat.completion.chunk", "choices": [
+        {"index": 0, "finish_reason": None, "delta": {"content": content, "tool_calls": calls or None}}]})
+
+
+@pytest.fixture
+def ai(monkeypatch):
+    """Two fake models and a fake clock. ai.asked lists which were tried, and ai.errors holds what each answers instead of a reply."""
+    class FakeOpenAI:
+        asked, reply, errors, now = [], [chunk(content="Hi!")], {}, 1000
+
+        def __init__(self, **settings):
+            self.chat = self.completions = self
+
+        async def create(self, model, **request):
+            self.asked.append(model)
+            if model in self.errors:
+                raise self.errors[model]
+            return self.stream()
+
+        async def stream(self):
+            for part in self.reply:
+                yield part
+
+    async def sleep(seconds):
+        FakeOpenAI.now += seconds
+
+    monkeypatch.setattr(genie, "AsyncOpenAI", FakeOpenAI)
+    monkeypatch.setattr(genie, "MODELS", [("url", "HOME", "first", 0, 0, {}), ("url", "HOME", "second", 0, 0, {}), ("url", "NOT_SET", "skipped", 0, 0, {})])
+    monkeypatch.setattr(genie, "free_at", {})
+    monkeypatch.setattr(genie, "time", SimpleNamespace(monotonic=lambda: FakeOpenAI.now))
+    monkeypatch.setattr(genie.asyncio, "sleep", sleep)
+    return FakeOpenAI
+
+
+REQUEST = httpx2.Request("POST", "http://test")
+SILENT = APITimeoutError(request=REQUEST)
+BUSY = InternalServerError("high demand", response=httpx2.Response(503, request=REQUEST), body=None)
+
+
+def used_up(seconds):
+    """How Google refuses when a quota is used up, shortened."""
+    return RateLimitError("quota", response=httpx2.Response(429, request=REQUEST), body=[{"error": {"details": [{"retryDelay": f"{seconds}s"}]}}])
+
+
+async def ask():
+    return [event async for event in genie.ask_model([], [])]
+
+
+async def test_the_next_model_answers_when_one_is_down(ai):
+    """Also checks how a stream is put together: Gemini sends calls made at the same time without an index."""
+    ai.errors["first"] = SILENT
+    ai.reply = [chunk(content="One "), chunk(content="moment."), chunk(("a", "add_to_cart", '{"dish')), chunk((None, None, '_id": "D1"}')), chunk(("b", "view_cart", "{}"))]
+    events = await ask()
+    assert ai.asked == ["first", "second"]
+    assert [value for kind, value in events if kind == "text"] == ["One ", "moment."]
+    calls = dict(events)["message"]["tool_calls"]
+    assert [(c["function"]["name"], c["function"]["arguments"]) for c in calls] == [("add_to_cart", '{"dish_id": "D1"}'), ("view_cart", "{}")]
+
+
+@pytest.mark.parametrize("error, pause", [(SILENT, 60), (BUSY, 3), (used_up(20), 21), (used_up(44926), 44927)])
+async def test_a_model_that_failed_is_left_alone_for_a_while(ai, error, pause):
+    """Without this, every step of a conversation waited again for the same model."""
+    ai.errors["first"] = error
+    await ask()
+    ai.now += pause - 1
+    await ask()
+    assert ai.asked == ["first", "second", "second"]
+    ai.now += 1
+    await ask()
+    assert ai.asked[3:] == ["first", "second"]
+
+
+async def test_waits_only_if_a_model_is_free_soon(ai):
+    """Found when both daily quotas were used up: Genie knocked every second, and people waited 30 seconds to read "busy"."""
+    ai.errors |= {"first": used_up(44926), "second": used_up(20)}
+    with pytest.raises(Refusal, match="in a minute"):
+        await ask()
+    assert ai.asked == ["first", "second", "second"] and ai.now == 1021  # it waited once, for the one that was free soon
+    ai.errors["second"] = used_up(3600)
+    ai.now += 21
+    for _ in range(2):
+        with pytest.raises(Refusal, match="in a few hours"):
+            await ask()
+    assert ai.asked[3:] == ["second"] and ai.now == 1042  # told at once, and nobody is asked for nothing
+
+
+async def test_without_a_key_genie_says_what_is_missing(ai, monkeypatch):
+    monkeypatch.setattr(genie, "MODELS", [("url", "NOT_SET", "skipped", 0, 0, {})])
+    with pytest.raises(Refusal, match="GEMINI_API_KEY"):
+        await ask()
+
+
+@pytest.mark.parametrize("text, limit", [
+    ("order something spicy under 300 that arrives in 30 minutes", 300), ("under ₹1,500, for two", 1500), ("max rs. 250", 250),
+    ("my budget is 400", 400), ("300 ke andar kuch spicy", 300), ("500 rupaye se kam", 500), ("300 के अंदर", 300),
+    ("no more than 300", 300), ("at most ₹300", 300), ("300 max", 300), ("300 or less please", 300), ("more than 300", None),
+    ("in under 30 minutes", None), ("within 45 min", None), ("food for up to 10 people", None), ("a salad under 500 calories", None),
+    ("order from Spice House 7", None),
+])
+def test_stated_limit(text, limit):
+    assert genie.stated_limit([{"role": "user", "content": text}]) == limit
+
+
+@pytest.mark.parametrize("text, language", [
+    ("a dessert under 150", "English"), ("chow mein for two", "English"), ("Yes, place the order", "English"),
+    ("kuch accha dikhao", "Hinglish"), ("haan kar do", "Hinglish"), ("मुझे डोसा चाहिए", "Hindi"),
+])
+def test_language(text, language):
+    assert genie.language_of(text).startswith(language)
+
+
+def test_an_old_limit_ends_with_its_order():
+    old = [{"role": "user", "content": "under 300"}, {"role": "tool", "content": '{"order_id":"ord_1","status":"PLACED"}'}]
+    assert genie.stated_limit([*old, {"role": "user", "content": "a cake"}]) is None
+
+
+@pytest.mark.parametrize("text", ["yes", "Yes, place the order", "ok", "go ahead", "haan", "han kar do", "theek hai", "Place it anyway", "हाँ", "looks good, order it",
+                                  "Place it anyway (₹2,280)", "phir bhi order kar do", "Yes, that's fine", "हाँ, ऑर्डर कर दो"])
+def test_yes(text):
+    assert genie.is_yes(text)
+
+
+@pytest.mark.parametrize("text", ["no", "nahi", "yes but not that", "wait", "don't place it", "cancel", "make it two", "mat karo", "spicy dosa", "नहीं",
+                                  "yes but make it two", "yes, pick another paneer dish", "yes 2", "do kar do", "sasta kar do", "ok, what else is there?",
+                                  "any other place?", "is it ok?", "theek hai, kuch aur dikhao", "सस्ता कर दो", "my order", ""])
+def test_not_yes(text):
+    assert not genie.is_yes(text)
