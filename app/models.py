@@ -1,0 +1,137 @@
+"""The shape of everything the API and the MCP tools accept and return."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
+City = Literal["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
+Cuisine = Literal[
+    "Biryani", "Chinese", "Desserts", "Healthy", "North Indian", "Seafood", "South Indian", "Street Food"
+]
+
+
+# ---- people ----
+
+class Profile(BaseModel):
+    name: str = Field("Guest", min_length=1, max_length=40)
+    diet: Diet = "nonveg"
+    allergens: list[str] = []
+    city: City = "Bengaluru"
+    address: str = Field("", max_length=200)
+    lat: float | None = None
+    lng: float | None = None
+    budget: int | None = Field(None, gt=0)
+
+
+class Login(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=200)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class SignUp(Login, Profile):
+    pass
+
+
+# ---- catalogue ----
+
+class Dish(BaseModel):
+    dish_id: str
+    name: str
+    price: int = Field(description="Rupees, all included. There is no delivery fee or tax on top.")
+    veg_type: Literal["veg", "egg", "nonveg"]
+    jain_friendly: bool
+    spice_level: int = Field(description="0 = not spicy, 5 = very hot")
+    allergens: list[str]
+    rating: float
+    eta_minutes: int = Field(description="Cooking time plus travel time to the user")
+
+
+class MenuDish(Dish):
+    allowed: bool = Field(description="False if this user must not get this dish")
+    blocked_reason: str | None = None
+
+
+class Restaurant(BaseModel):
+    restaurant_id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    price_band: int
+    open_hours: str
+    is_open: bool = Field(description="False means it cannot take orders now")
+    distance_km: float
+
+
+class RestaurantHit(Restaurant):
+    matching_dishes: list[Dish] = Field(description="Best matches that are safe for this user")
+
+
+class SearchResult(BaseModel):
+    note: str = Field(description="Read this first: says whether the match is exact, and what to do if not")
+    exact_match: bool
+    left_out: dict[str, int] = Field(description="Matching dishes hidden from this user, counted by the allergen or diet that blocks them")
+    restaurants: list[RestaurantHit]
+    filters_from_profile: dict = Field(description="Always applied: diet, allergens, city")
+
+
+class Menu(BaseModel):
+    restaurant: Restaurant
+    dishes: list[MenuDish]
+
+
+# ---- cart and orders ----
+
+class CartLine(BaseModel):
+    dish_id: str
+    name: str
+    veg_type: Literal["veg", "egg", "nonveg"]
+    quantity: int
+    price: int
+    line_total: int
+    for_person: str | None = Field(None, description="Only in group orders: the guest who will eat this")
+
+
+class Cart(BaseModel):
+    restaurant_id: str | None = None
+    restaurant: str | None = None
+    items: list[CartLine] = []
+    total: int = 0
+    eta_minutes: int | None = None
+    warnings: list[str] = []
+
+
+class Preview(Cart):
+    confirmation_id: str = Field(description="Needed by place_order. Works once, for exactly this cart.")
+    expires_at: datetime
+    deliver_to: str
+    ask_reasons: list[str] = Field(description="If not empty, the user will have to be asked what to do")
+
+
+class Order(Cart):
+    order_id: str
+    status: Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]
+    can_cancel: bool
+    placed_at: datetime
+    deliver_to: str
+
+
+class UsualDish(BaseModel):
+    dish_id: str
+    name: str
+    restaurant: str
+    times_ordered: int
+    usual_quantity: int
+    price: int
+
+
+class Usual(BaseModel):
+    note: str
+    dishes: list[UsualDish]
+
+
+class AllergyList(BaseModel):
+    allergens: list[str]
+    warning: str | None = None
