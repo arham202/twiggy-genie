@@ -26,7 +26,7 @@ async def create_demo_user(profile: Profile, email: str | None = None) -> dict:
 
 async def create_test_logins() -> None:
     async with pool.connection() as conn:
-        if await (await conn.execute("select 1 from users where email = 'asha@twiggy.demo'")).fetchone():
-            return
-    await create_demo_user(ASHA, "asha@twiggy.demo")
-    await create_demo_user(RAVI, "ravi@twiggy.demo")
+        await conn.execute("select pg_advisory_xact_lock(1)")  # two servers starting together take turns
+        if not await (await conn.execute("select 1 from users where email = 'asha@twiggy.demo'")).fetchone():
+            await create_demo_user(ASHA, "asha@twiggy.demo")
+            await create_demo_user(RAVI, "ravi@twiggy.demo")

@@ -1,9 +1,12 @@
 """Accounts, privacy between users, and group orders, through the REST API."""
 
+import asyncio
+
 import httpx2
 import pytest
 from psycopg import AsyncConnection
 
+from app import demo
 from app.db import pool
 from app.main import app
 
@@ -45,6 +48,17 @@ async def test_a_database_that_went_to_sleep(web):
         await other.execute("select pg_terminate_backend(%s)", (pid,))
     for _ in range(10):  # as many as the pool has connections, so the cut one gets its turn
         assert (await web.get("/api/group/nope")).status_code == 404
+
+
+async def test_two_servers_starting_together_take_turns(web):
+    """On an empty database both wanted to create the test logins, and the slower one crashed."""
+    async with pool.connection() as conn:
+        await conn.execute("delete from users where email like '%@twiggy.demo'")
+    await asyncio.gather(demo.create_test_logins(), demo.create_test_logins())
+    async with pool.connection() as conn:
+        rows = await (await conn.execute(
+            "select u.name, count(*) as orders from users u join orders o on o.user_id = u.id where email like '%@twiggy.demo' group by u.name order by 1")).fetchall()
+    assert [(row["name"], row["orders"]) for row in rows] == [("Asha", 3), ("Ravi", 2)]
 
 
 async def test_secrets_are_stored_only_as_hashes(web):
