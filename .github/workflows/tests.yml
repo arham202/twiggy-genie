@@ -1,0 +1,10 @@
+# Runs every test on each push, in the same containers as on your own computer. Needs no AI key.
+name: tests
+on: push
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cp .env.example .env
+      - run: docker compose run --rm app pytest
