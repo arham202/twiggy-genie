@@ -135,6 +135,18 @@ async def test_front_page_shows_the_same_rules(web):
     assert (await web.get("/api/plates?diet=anything")).status_code == 422
 
 
+async def test_only_public_answers_may_be_stored(web):
+    """The network in front of our host shows a stored answer to everyone. Fine for files, never for someone's account."""
+    async def stored(path):
+        response = await web.get(path)
+        assert response.status_code == 200, path
+        return "s-maxage" in response.headers.get("cache-control", "")
+
+    assert all([await stored(path) for path in ("/", "/g/any-code", "/static/app.js", "/static/img/cover.webp", "/api/plates")])
+    await web.post("/api/demo")
+    assert not any([await stored(path) for path in ("/api/me", "/api/cart", "/api/chat", "/api/restaurants")])
+
+
 async def test_demo_account_has_a_usual(web):
     async with browser() as visitor, browser() as another:
         assert (await visitor.post("/api/demo")).json()["name"] == "Asha"

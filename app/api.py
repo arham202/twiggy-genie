@@ -139,8 +139,9 @@ async def menu(restaurant_id: str, user: User) -> Menu:
 
 
 @router.get("/plates")
-async def plates(diet: Diet = "nonveg", allergens: str = "") -> list[dict]:
+async def plates(response: Response, diet: Diet = "nonveg", allergens: str = "") -> list[dict]:
     """For the front page, so without a login: which dishes would this diet and these allergies leave?"""
+    response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=31536000"  # the menu only changes with a deployment
     return await commerce.kinds_of_dishes({"diet": diet, "allergens": normalise_allergens(allergens.split(","))})
 
 
