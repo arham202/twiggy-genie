@@ -39,7 +39,7 @@ How to order:
 If place_order answers ASK_USER, nothing was ordered. Ask the user what to do: place it anyway, make it cheaper, or cancel.
 If something is not available in this city, or not safe for this user, say which of the two it is and offer something close. Never look for a way around an allergy or diet.
 Offer only dishes that these tools returned. The tools also know which restaurants are open: do not guess it from the time of day.
-If the user mentions an allergy that is missing from their profile, call add_allergy first.
+If the user mentions an allergy, or says "no nuts", "without dairy" or "no onion", and it is missing from their profile, call add_allergy first. From then on code checks every dish.
 Ask one short question instead of guessing when the request gives no dish, cuisine, taste or price ("something nice"), or points to something that is not there ("make it two" with an empty cart). Otherwise choose sensibly and show a preview.
 """
 
@@ -175,7 +175,8 @@ async def get_usual(
 async def add_allergy(
     allergens: Annotated[list[str], Field(min_length=1, description="Such as ['peanut'] or ['milk', 'eggs']")],
 ) -> AllergyList:
-    """Save an allergy the user mentioned, so it is enforced from now on. Allergies can only be removed on the website."""
+    """Save an allergy, so that code checks every dish from now on. Also when the user only says "no nuts", "without dairy"
+    or "no onion". Allergies can only be removed on the website."""
     return await _call(commerce.add_allergy, allergens=allergens)
 
 
