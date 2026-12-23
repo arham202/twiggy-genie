@@ -15,9 +15,9 @@ from pydantic import BaseModel, Field
 from . import auth, commerce, demo, genie
 from .db import pool
 from .delivery import STAGES
-from .guard import Refusal
+from .guard import Refusal, normalise_allergens
 from .mcp_server import PUBLIC_URL
-from .models import Cart, Cuisine, Login, Menu, Order, Preview, Profile, SearchResult, SignUp
+from .models import Cart, Cuisine, Diet, Login, Menu, Order, Preview, Profile, SearchResult, SignUp
 
 router = APIRouter(prefix="/api")
 COOKIE = "session"
@@ -136,6 +136,12 @@ async def restaurants(
 @router.get("/restaurants/{restaurant_id}/menu")
 async def menu(restaurant_id: str, user: User) -> Menu:
     return await commerce.get_menu(user, restaurant_id)
+
+
+@router.get("/plates")
+async def plates(diet: Diet = "nonveg", allergens: str = "") -> list[dict]:
+    """For the front page, so without a login: which dishes would this diet and these allergies leave?"""
+    return await commerce.kinds_of_dishes({"diet": diet, "allergens": normalise_allergens(allergens.split(","))})
 
 
 # ---- cart and orders ----

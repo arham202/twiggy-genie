@@ -125,6 +125,16 @@ async def test_eval_token_accepts_any_allergy_word(web, allergens):
     assert response.status_code == 200 and response.json()["token"]
 
 
+async def test_front_page_shows_the_same_rules(web):
+    """The wall of dishes asks the same check as the search and the cart, so it can never promise something else."""
+    everything = (await web.get("/api/plates")).json()
+    assert len(everything) == len({plate["name"] for plate in everything}) == 46
+    assert not any(plate["blocked_by"] for plate in everything)
+    plates = {plate["name"]: plate["blocked_by"] for plate in (await web.get("/api/plates?diet=veg&allergens=peanut,Prawns")).json()}
+    assert (plates["Peanut Chikki"], plates["Butter Chicken"], plates["Masala Dosa"]) == ("peanut", "veg", None)
+    assert (await web.get("/api/plates?diet=anything")).status_code == 422
+
+
 async def test_demo_account_has_a_usual(web):
     async with browser() as visitor, browser() as another:
         assert (await visitor.post("/api/demo")).json()["name"] == "Asha"

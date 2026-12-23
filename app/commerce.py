@@ -182,6 +182,15 @@ async def get_menu(user: dict, restaurant_id: str) -> Menu:
     return Menu(restaurant=Restaurant(**_restaurant(user, rows[0])), dishes=dishes)
 
 
+async def kinds_of_dishes(eater: dict) -> list[dict]:
+    """Every kind of dish once, whatever its size, with the rule that keeps it from this person. Always in the same mixed order."""
+    async with pool.connection() as conn:
+        dishes = await (await conn.execute(
+            "select split_part(name, ' (', 1) as name, veg_type, jain_friendly, allergens from dishes "
+            "group by 1, 2, 3, 4 order by md5(split_part(name, ' (', 1))")).fetchall()
+    return [{"name": dish["name"], "blocked_by": no.rule if (no := blocked(eater, dish)) else None} for dish in dishes]
+
+
 # ---- cart ----
 
 async def _lock_cart(conn, owner: dict, eater: dict) -> None:
