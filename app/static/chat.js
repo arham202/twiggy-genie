@@ -192,7 +192,7 @@ const refusal = (result) => result.startsWith("NOT_ALLOWED") ? "Stopped: no orde
 function previewCard(preview) {
   const expired = new Date(preview.expires_at) < new Date();
   return h("li", { class: "preview" },
-    h("h3", {}, "Ready to order?"),
+    h("h2", {}, "Ready to order?"),
     h("ul", {}, preview.items.map((item) => h("li", {}, h("span", {}, amount(item.quantity, item.name)), h("span", { class: "price" }, rupees(item.line_total))))),
     h("p", { class: "sum" }, h("strong", {}, rupees(preview.total)), ` from ${preview.restaurant}, about ${preview.eta_minutes} min`),
     h("p", {}, `To ${preview.deliver_to}`),

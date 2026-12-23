@@ -85,6 +85,7 @@ async function startWall() {
 
   const plates = await api("GET", "/plates");
   $("plates").append(...plates.map(({ name }, i) => h("li", { class: "plate", style: `--i:${i}` }, picture(name), h("span", {}, name), h("small"))));
+  if ($("plates").scrollWidth > innerWidth) $("plates").tabIndex = 0;  // on a phone it scrolls sideways, also with the arrow keys
   // The lids fall when you can see them.
   new IntersectionObserver(([entry], watch) => {
     if (!entry.isIntersecting) return;

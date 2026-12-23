@@ -80,7 +80,7 @@
         <fieldset class="allergens"><legend class="hide">Allergies</legend></fieldset>
       </form>
       <p id="wall-note" role="status"></p>
-      <ul id="plates"></ul>
+      <ul id="plates" aria-label="Dishes"></ul>
     </section>
 
     <section id="trick">
@@ -157,12 +157,13 @@
   </header>
 
   <main id="chat" tabindex="-1">
+    <h1 class="hide">Chat with Genie</h1>
     <div id="scroll">
       <div id="chat-empty">
-        <h1 id="greeting"></h1>
+        <h2 id="greeting"></h2>
         <ul id="ideas"></ul>
       </div>
-      <ol id="log" role="log" aria-label="Chat with Genie"></ol>
+      <ol id="log" aria-live="polite" aria-label="Messages"></ol>
       <p id="thinking" role="status" hidden>Cooking</p>
     </div>
     <form id="composer">

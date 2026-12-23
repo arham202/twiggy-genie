@@ -6,9 +6,9 @@ Order food by saying what you want, in Twiggy's own chat or in any AI assistant 
 
 The AI does the shopping. **Code keeps the promises:** diet, allergies and budget are checked by the server on every call, and nothing is ordered until you say yes to a preview. An assistant that I have never seen gets the same rules as Twiggy's own.
 
-**Live site:** LIVE_LINK
-**MCP endpoint:** LIVE_LINK/mcp
-**How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
+- **Live site:** LIVE_LINK
+- **MCP endpoint:** LIVE_LINK/mcp
+- **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ![The front page: Genie, made of steam, rises out of a pressure cooker](docs/front.webp)
 
