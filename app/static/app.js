@@ -3,7 +3,7 @@
 import { $, api, h, icon, label } from "./common.js";
 import { openBoard, refreshCart, resumeOrder, showRules, showShare, startBoard } from "./board.js";
 import { closeOldButtons, send, show, startChat } from "./chat.js";
-import { mood, startGenie } from "./genie.js";
+import { comeOut, mood, startGenie } from "./genie.js";
 import { ALLERGENS, openLanding, startLanding } from "./landing.js";
 import { search, startMenu } from "./menu.js";
 import { soundIsOn, switchSound } from "./sound.js";
@@ -34,6 +34,7 @@ function openView() {
     if (!me && VIEWS.includes(location.hash.slice(1)) && !$("account").open) $("account").showModal();
     return;
   }
+  comeOut($("kitchen"));
   for (const main of $("app").querySelectorAll("main")) main.hidden = main.id !== view;
   $(view).focus({ preventScroll: true });  // so that the Tab key and screen readers go on in the new view
   for (const link of $("app").querySelectorAll("nav a")) link.ariaCurrent = link.hash === `#${view}` ? "page" : null;

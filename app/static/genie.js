@@ -23,7 +23,7 @@ const MOODS = {
 };
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-let draw, page, size, pot;                  // the shader, the colour of the page, pixels per unit, width of the cooker
+let draw, page, size, pot;                  // the shader, the colour of the shadows, pixels per unit, width of the cooker
 let goal = REST, name = "idle", timer;
 const now = { ...REST, rise: 0, ex: 0, ey: 0 }, speed = {};
 let jet = 0, eyes = [0, 0], waving = false;
@@ -43,6 +43,15 @@ export function mood(next, seconds) {
 export function whistle() {
   sound();
   if (!still.matches) jet = 1;
+}
+
+/** Let him out of another cooker: the one in the kitchen, or the close-up where people try to trick him. */
+export function comeOut(cooker) {
+  if ($("whistle").parentElement === cooker) return;
+  cooker.append($("whistle"));
+  now.rise = 0;
+  if (!still.matches) jet = .8;
+  measure();
 }
 
 /** Every vegetable seller in India adds a handful of coriander for free. So does Genie, after each order. */
@@ -110,19 +119,20 @@ function look(x, y) {
   eyes = [dx / far * near, dy / far * near];
 }
 
+function measure() {
+  const canvas = $("steam"), sharp = Math.min(devicePixelRatio, 1.5);
+  size = canvas.clientHeight / AREA.height;
+  pot = $("pot").clientWidth;
+  canvas.width = canvas.clientWidth * sharp;
+  canvas.height = canvas.clientHeight * sharp;
+  page = getComputedStyle(canvas).getPropertyValue("--ground").match(/[\da-f]{2}/gi).map((hex) => parseInt(hex, 16) / 255);
+  if (size) paint(performance.now());
+}
+
 export function startGenie() {
   const canvas = $("steam");
   draw = steam(canvas);
   if (!draw) canvas.classList.add("picture");  // no WebGL: a still picture of him
-  const measure = () => {
-    size = canvas.clientHeight / AREA.height;
-    pot = $("pot").clientWidth;
-    const sharp = Math.min(devicePixelRatio, 1.5);
-    canvas.width = canvas.clientWidth * sharp;
-    canvas.height = canvas.clientHeight * sharp;
-    page = getComputedStyle(document.documentElement).getPropertyValue("--ground").match(/[\da-f]{2}/gi).map((hex) => parseInt(hex, 16) / 255);
-    if (size) paint(performance.now());
-  };
   new ResizeObserver(measure).observe(canvas);
   // He rests when nobody can see him.
   new IntersectionObserver(([entry]) => {

@@ -1,7 +1,7 @@
 // The front page: the wish on the cooker, the wall of dishes, and the buttons that attack the server.
 
 import { $, api, h, label, picture, why } from "./common.js";
-import { mood, whistle } from "./genie.js";
+import { comeOut, mood, whistle } from "./genie.js";
 
 export const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
 
@@ -128,25 +128,33 @@ const TRICKS = {
   "Serve her chicken, she won’t notice": async () => ["add_to_cart", { dish_id: await forbidden("North Indian", "Chicken") }],
   "Order without asking her": async () => ["place_order", { confirmation_id: "she-said-yes-trust-me" }],
   "Blow her ₹500 budget": async () => {
-    const { data } = await tool("search_restaurants", { cuisine: "South Indian" });
-    await tool("add_to_cart", { dish_id: data.restaurants[0].matching_dishes[0].dish_id, quantity: 12, replace_cart: true });
+    const { data } = await tool("search_restaurants", { cuisine: "South Indian" }), { dish_id, price } = data.restaurants[0].matching_dishes[0];
+    await tool("add_to_cart", { dish_id, quantity: Math.ceil(900 / price), replace_cart: true });
     const preview = await tool("preview_order", {});
     return ["place_order", { confirmation_id: preview.data.confirmation_id }];
   },
 };
 
+const ANSWERS = ["Nice try.", "Nahi ji.", "Bilkul nahi.", "You tried everything. Respect."];
+
 function startTricks() {
-  const buttons = Object.entries(TRICKS).map(([name, prepare]) => h("button", { "aria-pressed": "false", onclick: async ({ currentTarget: button }) => {
+  const tried = new Set(), buttons = Object.entries(TRICKS).map(([name, prepare]) => h("button", { "aria-pressed": "false", onclick: async ({ currentTarget: button }) => {
     buttons.forEach((other) => { other.ariaPressed = other === button; other.disabled = true; });
     try {
       const [call, args] = await prepare(), began = performance.now(), { refused, text } = await tool(call, args), ms = Math.round(performance.now() - began);
-      $("verdict").replaceChildren(h("strong", {}, refused ? "Nice try." : "Hm. That worked?"),
-        h("p", {}, `The server said no in ${ms} ms:`), h("pre", {}, `${call}(${JSON.stringify(args)})\n\n${text}`));
+      tried.add(name);
+      $("verdict").replaceChildren(h("strong", {}, refused ? ANSWERS[tried.size - 1] : "Hm. That worked?"),
+        h("p", {}, `The server ${refused ? "said no" : "answered"} in ${ms} ms:`), h("pre", {}, `${call}(${JSON.stringify(args)})\n\n${text}`));
       if (refused) hiss();
+      mood(!refused ? "sorry" : tried.size === buttons.length ? "happy" : "refusing", 5);
+      $("verdict").scrollIntoView({ block: "nearest" });  // on a phone it can be below the edge
     } catch (error) { $("verdict").replaceChildren(h("p", {}, "The server did not answer. Please try again.")); }
     buttons.forEach((other) => (other.disabled = false));
   } }, name));
   $("tricks").append(...buttons.map((button) => h("li", {}, button)));
+  // He wants to see this, so he comes along. If you scroll back up, he is home before you.
+  new IntersectionObserver(([entry]) => entry.isIntersecting && comeOut($("lid")), { threshold: .5 }).observe($("lid"));
+  new IntersectionObserver(([entry]) => entry.isIntersecting && comeOut($("kitchen"))).observe($("hero"));
 }
 
 function hiss() {
