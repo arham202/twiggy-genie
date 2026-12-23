@@ -44,6 +44,14 @@ def test_allergy_without_a_label_falls_back_to_the_dish_name():
     assert unlabelled(["fish", "peanut"]) == ["fish"]
 
 
+def test_no_onion_leaves_only_jain_friendly_dishes():
+    """No restaurant labels onion or garlic. Genie promised a dish without them, and it was true only by luck."""
+    for dish in DISHES:
+        for word in ("onion", "garlic"):
+            assert bool(blocked({"diet": "nonveg", "allergens": [word]}, dish)) == (not dish["jain_friendly"])
+    assert unlabelled(["garlic", "onion"]) == []
+
+
 def test_eta_is_cooking_plus_travel():
     assert eta_minutes(20, 0) == 20
     assert eta_minutes(20, 10) == 51  # 10 km is 13 km by road, about 31 minutes at 25 km/h

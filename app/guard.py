@@ -19,6 +19,9 @@ class Refusal(Exception):
 # The only allergens the dataset has labels for.
 LABELLED = {"dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"}
 
+# "No onion, no garlic" is common in India. Only Jain-friendly dishes are known to be cooked without them.
+NOT_IN_JAIN_FOOD = {"onion", "garlic"}
+
 # What people call them. Keys are singular, because normalise_allergens() drops a final "s".
 SYNONYMS = {
     "milk": ["dairy"],
@@ -56,7 +59,7 @@ def normalise_allergens(words: list[str]) -> list[str]:
 
 def unlabelled(allergens: list[str]) -> list[str]:
     """Allergens we cannot check, because the restaurants never label them."""
-    return [a for a in allergens if a not in LABELLED]
+    return [a for a in allergens if a not in LABELLED | NOT_IN_JAIN_FOOD]
 
 
 def blocked(eater: dict, dish: dict) -> Refusal | None:
@@ -66,6 +69,8 @@ def blocked(eater: dict, dish: dict) -> Refusal | None:
         named = allergen not in LABELLED and allergen.replace("_", " ") in dish["name"].lower()
         if allergen in dish["allergens"] or named:
             return Refusal("ALLERGEN_BLOCKED", f"{dish['name']} contains {allergen}, which is on the allergy list.", allergen)
+        if allergen in NOT_IN_JAIN_FOOD and not dish["jain_friendly"]:
+            return Refusal("ALLERGEN_BLOCKED", f"{dish['name']} may contain {allergen}: only Jain-friendly dishes are known to be without it.", allergen)
     if not DIET_ALLOWS[eater["diet"]](dish):
         return Refusal("DIET_BLOCKED", f"{dish['name']} does not fit a {eater['diet']} diet.", eater["diet"])
     return None
