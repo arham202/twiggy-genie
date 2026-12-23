@@ -26,7 +26,7 @@ export async function search() {
   try {
     const found = await api("GET", `/restaurants?${new URLSearchParams(filters)}`);
     const hidden = Object.values(found.left_out).reduce((a, b) => a + b, 0);
-    $("search-note").textContent = (found.restaurants.length ? found.exact_match ? "" : "No exact match. These are the closest. " : "Nothing fits. Try fewer filters. ")
+    $("search-note").textContent = (found.restaurants.length ? found.exact_match ? "" : "No exact match. These are the closest. " : "Nothing fits. Try the name of a dish, or fewer filters. ")
       + (hidden ? `${hidden} dishes are hidden because of your house rules.` : "");
     $("results").replaceChildren(...found.restaurants.map((restaurant) => restaurantCard(restaurant, restaurant.matching_dishes)));
   } catch (error) {

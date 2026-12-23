@@ -81,7 +81,7 @@ OrderId = Annotated[str, Field(description="Order id, such as ord_1a2b3c4d5e")]
 
 @mcp.tool(annotations=READS)
 async def search_restaurants(
-    query: Annotated[str | None, Field(description="Words from a dish or restaurant name, such as 'paneer biryani'. Leave out to browse. Do not put tastes, prices or diets here.")] = None,
+    query: Annotated[str | None, Field(description="Words from a dish or restaurant name, such as 'paneer biryani'. Leave out to browse. Do not put tastes, prices, diets or things to avoid here.")] = None,
     cuisine: Annotated[Cuisine | None, Field(description="Only this cuisine. Use Desserts for sweets and Healthy for light meals.")] = None,
     veg_only: Annotated[bool, Field(description="Only vegetarian dishes. The user's own diet is always applied anyway.")] = False,
     max_price: Annotated[int | None, Field(ge=1, description="Highest price of one dish, in rupees")] = None,

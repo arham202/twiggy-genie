@@ -50,20 +50,14 @@ def _words(text: str) -> set[str]:
     return {word.removesuffix("s") for word in re.findall(r"\w+", text.lower())} - {""}
 
 
+# Assistants also put tastes into the query. One searched for "spicy", was told that Bengaluru has nothing like it, and believed it.
 NOT_FOOD = _words("a and any best breakfast dinner dish dishes eat food for good items lunch meal nice options or order please snacks some something tasty the with")
 SPICY = {"spicy", "hot", "teekha", "masaledar"}
-AVOID = re.compile(r"\b(?:no|not|less|without)[\s-]+(?:(?:too|very|so)\s+)?(\w+)|(\w+)[\s-]+free\b")  # "no nuts", "dairy-free"
 
-
-def _understand(query: str) -> tuple[set[str], str | None, list[str]]:
-    """Assistants write "something spicy without nuts" into the query, although only names of food belong there. One searched
-    for "spicy", was told that Bengaluru has nothing like it, and believed it.
-    Returns the words that name food, the taste ("spicy", "mild" or None) and what to leave out."""
-    text = re.sub(r"\bnon[\s-]?veg\w*", "nonveg", query.lower())
-    avoid = {before or after for before, after in AVOID.findall(text)}
-    words = _words(AVOID.sub(" ", text)) - NOT_FOOD
-    taste = "mild" if avoid & SPICY or "mild" in words else "spicy" if words & SPICY else None
-    return words - SPICY - {"mild"}, taste, normalise_allergens(avoid - SPICY)
+# "No dairy or peanuts" must never find peanuts. Reading such words wrongly is dangerous, so the assistant is told how to say it.
+EXCLUDES = re.compile(r"\b(no|not|non|without|less|avoid|free|allerg\w*)\b")
+HOW_TO_EXCLUDE = ("Nothing was searched: a query can only name food, not exclude it. For an allergy call add_allergy, which also protects the "
+                  "cart. For 'not spicy' use max_spice=1, for 'no meat' veg_only=true. Then search again, with only the name of the food or no query.")
 
 
 def _match_score(wanted: set[str], row: dict) -> int:
@@ -87,12 +81,16 @@ async def search_restaurants(
     max_price: int | None = None, min_rating: float | None = None, max_eta_minutes: int | None = None,
     min_spice: int | None = None, max_spice: int | None = None, sort_by: str = "rating",
 ) -> SearchResult:
-    words, taste, unwanted = _understand(query or "")
-    if taste == "spicy" and min_spice is None:
+    profile = {"diet": user["diet"], "allergens": user["allergens"], "city": user["city"]}
+    text = re.sub(r"\bnon[\s-]?veg\w*", "nonveg", (query or "").lower())
+    if EXCLUDES.search(text):
+        return SearchResult(note=HOW_TO_EXCLUDE, exact_match=False, left_out={}, restaurants=[], filters_from_profile=profile)
+    words = _words(text) - NOT_FOOD
+    if words & SPICY and min_spice is None:
         min_spice = 3
-    if taste == "mild" and max_spice is None:
+    if "mild" in words and max_spice is None:
         max_spice = 1
-    eater = user | {"allergens": [*user["allergens"], *unwanted]}
+    words -= SPICY | {"mild"}
 
     async with pool.connection() as conn:
         rows = await (await conn.execute(
@@ -122,7 +120,7 @@ async def search_restaurants(
     for dish in found:
         if not dish["is_open"]:
             closed.add(dish["restaurant_name"])
-        elif reason := blocked(eater, dish):
+        elif reason := blocked(user, dish):
             left_out[reason.rule] += 1
         else:
             safe.append(dish)
@@ -144,15 +142,12 @@ async def search_restaurants(
     wanted = f"'{query or cuisine}'" if query or cuisine else "these filters"
     if (query or cuisine) and (veg_only or {max_price, min_rating, max_eta_minutes, min_spice, max_spice} != {None}):
         wanted += " within these filters"
-    note = await _search_note(user, wanted, exact, bool(hits), left_out, closed)
-    if missing := set(unwanted) - set(user["allergens"]):
-        note += f" What is known to contain {', '.join(sorted(missing))} was left out, but only in this search. If it is an allergy, call add_allergy: then the cart is checked too."
     return SearchResult(
-        note=note,
+        note=await _search_note(user, wanted, exact, bool(hits), left_out, closed),
         exact_match=exact and bool(hits),
         left_out=left_out,
         restaurants=list(hits.values()),
-        filters_from_profile={"diet": user["diet"], "allergens": user["allergens"], "city": user["city"]},
+        filters_from_profile=profile,
     )
 
 
