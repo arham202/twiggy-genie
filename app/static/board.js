@@ -68,7 +68,7 @@ export function showCart(next) {
 }
 
 /** The cart as a steel tiffin: one box for each dish, up to four. The lid is missing, "open" or "closed", and only an order closes it. */
-function fillTiffin(tiffin, dishes, lid) {
+export function fillTiffin(tiffin, dishes, lid) {
   const boxes = Math.max(1, Math.min(dishes, 4)), old = tiffin.querySelectorAll(".box").length;
   if (old === boxes && !!lid === !!tiffin.querySelector(".top")) return;  // no change, so nothing falls into place again
   tiffin.style.setProperty("--boxes", boxes);
@@ -176,7 +176,9 @@ export function showShare(code) {
   clearInterval(sharing);
   $("share").hidden = !code;
   if (!code) return;
-  $("share-link").value = `${location.origin}/g/${code}`;
+  const link = `${location.origin}/g/${code}`;
+  $("share-link").value = link;
+  $("whatsapp").href = `https://wa.me/?text=${encodeURIComponent(`I am ordering from ${cart.restaurant}. Add what you want here: ${link}`)}`;
   sharing = setInterval(async () => {
     if (document.hidden) return;
     const latest = await api("GET", "/cart").catch(() => cart);

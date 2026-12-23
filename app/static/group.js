@@ -1,8 +1,8 @@
 // The page a friend opens from a shared link: join, then add dishes to the host's cart.
 // The friend's own diet and allergies are checked by the server, just like the host's.
 
-import { $, api, dishRow, h, picture, rupees, stepper, vegMark } from "./common.js";
-import { showRules } from "./board.js";
+import { $, allowedFirst, api, dishRow, h, picture, rupees, stepper, vegMark } from "./common.js";
+import { fillTiffin, showRules } from "./board.js";
 
 const link = `/group/${location.pathname.split("/").at(-1)}`;
 let host, token = sessionStorage.getItem(link), menu, me, showing, timer;
@@ -42,6 +42,7 @@ $("join").onsubmit = async (event) => {
 /** Show the menu and the shared cart, and look for changes every few seconds, but not in a hidden tab. */
 async function open() {
   ({ menu, me } = await api("GET", `${link}/menu`, null, token));
+  menu.dishes.sort(allowedFirst);
   paintRules(me);
   $("join").hidden = true;
   $("menu-card").hidden = $("table").hidden = false;
@@ -65,6 +66,7 @@ function showTable(cart) {
   $("cart-lines").replaceChildren(...cart.items.map((item) => h("li", {}, picture(item.name),
     h("span", { class: "name" }, vegMark(item.veg_type), item.name, h("small", {}, item.for_person === me.name ? "you" : item.for_person ?? host)),
     h("span", { class: "times" }, `× ${item.quantity}`), h("span", { class: "price" }, rupees(item.line_total)))));
+  fillTiffin($("tiffin"), cart.items.length, "open");
   $("cart-total").textContent = rupees(cart.total);
   $("cart-eta").textContent = `about ${cart.eta_minutes} min`;
   const mine = Object.fromEntries(cart.items.filter((item) => item.for_person === me.name).map((item) => [item.dish_id, item.quantity]));

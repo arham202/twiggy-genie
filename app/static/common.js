@@ -50,14 +50,17 @@ export const chillies = (level) => level > 0 && h("span", { class: "spice", role
 /** Why a dish is kept from someone, in three words. rule is the allergen or the diet that blocks it. */
 export const why = (rule) => ({ veg: "Not vegetarian", jain: "Not Jain", eggetarian: "Has meat or fish" })[rule] ?? `Has ${label(rule)}`;
 
+/** For sorting a full menu: what this person can have comes first. */
+export const allowedFirst = (a, b) => b.allowed - a.allowed;
+
 /** One dish on a menu. action is what goes on the right, unless the dish is not allowed for this person. */
 export function dishRow(dish, action) {
   const [, allergen, diet] = dish.blocked_reason?.match(/contains (\w+),|fit a (\w+) diet/) ?? [];
   const blocked = dish.allowed === false;
   return h("li", { class: blocked ? "dish blocked" : "dish" },
     picture(dish.name),
-    h("span", { class: "name" }, vegMark(dish.veg_type), dish.name, chillies(dish.spice_level)),
-    h("span", { class: "facts" }, h("b", {}, rupees(dish.price)), `, ${dish.eta_minutes} min`),
+    h("span", { class: "name" }, vegMark(dish.veg_type), dish.name),
+    h("span", { class: "facts" }, h("b", {}, rupees(dish.price)), `, ${dish.eta_minutes} min`, chillies(dish.spice_level)),
     blocked ? h("span", { class: "why" }, why(allergen ?? diet)) : action);
 }
 

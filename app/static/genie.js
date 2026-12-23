@@ -18,6 +18,7 @@ const MOODS = {
   refusing: { y: .90, lx: .13, ly: .50, rx: -.13, ry: .47, open: .62, brow: -8, tilt: 17 },   // arms crossed
   sorry: { y: .87, lx: -.16, ly: .46, rx: .16, ry: .46, brow: 3, tilt: -15, open: .85 },
   shy: { y: .88, lx: -.115, ly: .92, rx: .115, ry: .92, open: 0, brow: 9, blush: .9 },         // hands over his eyes while you type a password
+  asleep: { y: .84, lx: -.27, ly: .33, rx: .27, ry: .33, open: .1, brow: -2, tilt: -6 },
   hot: { y: .94, lx: -.40, ly: .78, rx: .40, ry: .78, open: 1.15, brow: 12, tilt: -10, heat: 1, blush: 1 },
 };
 
@@ -138,5 +139,14 @@ export function startGenie() {
     if (target.type === "password") mood("shy");
   });
   document.addEventListener("focusout", () => name === "shy" && mood("idle"));
+  // With nothing to do he nods off. The first thing you do wakes him up.
+  let nap;
+  const awake = () => {
+    clearTimeout(nap);
+    if (name === "asleep") mood("hello", 2.5);
+    nap = setTimeout(() => name === "idle" && mood("asleep"), 40000);
+  };
+  for (const sign of ["pointermove", "pointerdown", "keydown", "scroll"]) addEventListener(sign, awake, { passive: true });
+  awake();
   $("face").onclick = () => { whistle(); mood(name === "happy" ? "hello" : "happy", 2.5); };  // he is ticklish
 }

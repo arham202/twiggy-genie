@@ -35,6 +35,7 @@ function openView() {
     return;
   }
   for (const main of $("app").querySelectorAll("main")) main.hidden = main.id !== view;
+  $(view).focus({ preventScroll: true });  // so that the Tab key and screen readers go on in the new view
   for (const link of $("app").querySelectorAll("nav a")) link.ariaCurrent = link.hash === `#${view}` ? "page" : null;
   if (view === "menu") search();
   if (view === "chat") $("scroll").scrollTop = $("scroll").scrollHeight;
@@ -141,6 +142,12 @@ function startAccount() {
     $("saved").textContent = "Saved. The house rules are up to date.";
     await refreshCart();
   });
+  $("forget").onclick = async () => {
+    await api("DELETE", "/chat");
+    $("log").replaceChildren();
+    $("chat-empty").hidden = false;
+    $("saved").textContent = "Done. Genie has forgotten the chat, but not your allergies.";
+  };
   $("logout").onclick = async () => {
     await api("POST", "/logout");
     localStorage.removeItem("returning");

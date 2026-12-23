@@ -5,6 +5,7 @@ import * as board from "./board.js";
 import { freeCoriander, mood, whistle } from "./genie.js";
 
 let busy = false;
+let early = null;         // an answer given while Genie was still talking. It is sent as soon as he has finished
 let words = null;         // the paragraph Genie is writing now
 let found = null;         // the pictures of his latest search
 let ending = "idle";      // his mood when the answer is complete
@@ -14,12 +15,17 @@ const spice = new Map();  // dish id -> how hot it is
 // ---- sending ----
 
 export async function send(text, spoken = false) {
-  if (busy || !text.trim()) return;
-  busy = true;
+  if (!text.trim()) return;
   closeOldButtons();
+  if (busy) return void (early = text);
+  busy = true;
   board.clearMarks();
   show({ type: "user", text: text.trim() });
+  if (matchMedia("(hover: hover)").matches) $("message").focus();  // to type on. Not on a phone, where the keyboard would cover the chat
   $("thinking").hidden = false;
+  $("thinking").textContent = "Cooking";
+  const patience = Object.entries({ 7: "Still cooking", 15: "The free AI is slow right now. Still cooking" })
+    .map(([seconds, words]) => setTimeout(() => ($("thinking").textContent = words), seconds * 1000));
   ending = "idle";
   mood("cooking");
   try {
@@ -36,9 +42,15 @@ export async function send(text, spoken = false) {
     ending = "sorry";
     show({ type: "error", message: navigator.onLine ? error.message : "You are offline. Please try again when you are connected." });
   }
+  patience.forEach(clearTimeout);
   $("thinking").hidden = true;
   busy = false;
   mood(ending, ending === "asking" ? 0 : 6);
+  if (early) {
+    const answer = early;
+    early = null;
+    return send(answer);
+  }
   if (spoken) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(lastWords()), { lang: "en-IN" }));
 }
 
@@ -99,6 +111,8 @@ export function show(event) {
     add(h("li", { class: "question" }, h("p", {}, event.question),
       h("div", { class: "row" }, event.options.map((option) => h("button", { class: "outline", onclick: () => send(option) }, option)))));
   }
+  // Indian recipes count whistles, not minutes. Here each one is a tool he used.
+  if (event.type === "done" && event.tool_calls) add(h("li", { class: "whistles" }, `Done in ${count(event.tool_calls, "whistle")}, ${event.seconds} s`));
   if (event.type === "error") {
     add(h("li", { class: "problem", role: "alert" }, icon("alert"), h("p", {}, event.message, " ", h("a", { href: "#menu" }, "Open the menu"))));
   }

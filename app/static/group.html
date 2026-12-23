@@ -17,8 +17,8 @@
 <main>
   <a class="brand" href="/">Twiggy Genie</a>
   <div id="invite">
-    <img src="/static/img/wave.webp" alt="" width="330" height="439">
     <div><h1 id="title">One moment</h1><p id="about"></p></div>
+    <img src="/static/img/wave.webp" alt="" width="330" height="439">
   </div>
   <form id="join" class="sheet" hidden>
     <label>Your name <input name="name" autocomplete="given-name" maxlength="20" required></label>
@@ -51,6 +51,7 @@
     </section>
     <section id="table" hidden>
       <h2>On the table</h2>
+      <div id="tiffin" class="tiffin" aria-hidden="true"></div>
       <ul id="cart-lines"></ul>
       <p class="sum"><strong id="cart-total"></strong><span id="cart-eta"></span></p>
     </section>
