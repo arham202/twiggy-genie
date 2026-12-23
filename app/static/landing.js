@@ -8,9 +8,9 @@ export const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg",
 // ---- the wish ----
 
 const WISHES = {
-  morning: ["A light breakfast under ₹200", "Idli or dosa, quick, I am late", "Kuch halka sa khana hai, 200 ke andar"],
-  day: ["Something spicy under ₹300", "Lunch in 30 minutes, not too oily", "Kuch halka sa khana hai, 300 ke andar"],
-  night: ["Something spicy for dinner under ₹300", "Biryani for two", "Raat ko kuch meetha chahiye"],
+  morning: ["Breakfast in 30 minutes, not too spicy", "Something quick, I am late", "Nashte mein kuch accha, 200 ke andar"],
+  day: ["Something spicy under ₹300", "Lunch in 30 minutes, not too spicy", "Bhook lagi hai, 30 minute mein kuch bhejo"],
+  night: ["Something spicy for dinner under ₹300", "Surprise me, under ₹250", "Raat ko bhook lagi hai, 200 ke andar"],
 }[document.documentElement.dataset.time];
 
 let me = null;

@@ -84,16 +84,16 @@ function showMe() {
   fillProfile($("profile-form"), me);
   const [greeting, idea] = moment(+page.dataset.hour);
   $("greeting").textContent = greeting.replace("you", me.name);
-  const treat = me.allergens.includes("peanut") ? "Something with peanuts" : "A dessert under ₹200";
-  $("ideas").replaceChildren(...[idea, "My usual, please", "Kuch halka sa khana hai, 300 ke andar", treat]
+  const last = me.allergens.length ? `Something with ${label(me.allergens[0]).replace(/nut$/, "nuts")}` : "Surprise me, under ₹250";
+  $("ideas").replaceChildren(...[idea, "My usual, please", "Bhook lagi hai, 200 ke andar kuch bhejo", last]
     .map((text) => h("li", {}, h("button", { onclick: () => send(text) }, text))));
 }
 
 /** What to say at this hour in India, and what people eat then. */
-const moment = (hour) => hour < 5 ? ["Still awake, you?", "A late-night snack under ₹150"]
-  : hour < 11 ? ["Good morning, you", "A light breakfast under ₹200"]
+const moment = (hour) => hour < 5 ? ["Still awake, you?", "A late-night snack under ₹200"]
+  : hour < 11 ? ["Good morning, you", "Breakfast in 30 minutes, not too spicy"]
   : hour < 16 ? ["Lunch time, you?", "Lunch in 30 minutes, not too spicy"]
-  : hour < 19 ? ["Snack time, you?", "An evening snack under ₹150"]
+  : hour < 19 ? ["Snack time, you?", "An evening snack under ₹200"]
   : ["Dinner time, you?", "Something spicy for dinner under ₹300"];
 
 // ---- forms ----
