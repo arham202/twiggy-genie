@@ -131,7 +131,7 @@ const inCart = (cart, id) => cart.items.find((item) => item.dish_id === id);
 // Tool name -> [icon, text while it runs, text when it is done].
 const STEPS = {
   search_restaurants: ["search", "Searching the menus", (sent, got) => {
-    const wanted = [sent.query ?? sent.cuisine, sent.min_spice >= 3 && "spicy", sent.max_spice <= 1 && "mild", sent.veg_only && "veg",
+    const wanted = [sent.query ?? sent.cuisine, sent.min_spice >= 3 && !/spicy/i.test(sent.query) && "spicy", sent.max_spice <= 1 && "mild", sent.veg_only && "veg",
       sent.max_price && `up to ${rupees(sent.max_price)}`, sent.max_eta_minutes && `within ${sent.max_eta_minutes} min`].filter(Boolean);
     const hidden = Object.values(got.left_out).reduce((a, b) => a + b, 0);
     return `Searched ${got.filters_from_profile.city}${wanted.length ? ` for ${wanted.join(", ")}` : ""}: `

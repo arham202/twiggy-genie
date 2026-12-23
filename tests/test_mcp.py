@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from app import commerce
 from app.db import pool
 
 pytestmark = pytest.mark.anyio
@@ -293,6 +294,33 @@ async def test_search_understands_how_assistants_write(shopper):
     assert result["exact_match"] and all(dish["name"] in d["name"] for r in result["restaurants"] for d in r["matching_dishes"])
     result = await user.call("search_restaurants", query="dosa", max_price=100)  # they exist, only not at that price
     assert result["restaurants"] == [] and "nothing that matches 'dosa' within these filters" in result["note"]
+
+
+async def test_search_understands_tastes_and_allergies_in_the_query(shopper):
+    """An assistant searched for "spicy", was told that there is nothing like it, and believed it."""
+    user = await shopper(diet="nonveg", allergens=[], city="Bengaluru")
+    by_id = {dish["id"]: dish for dish in DISHES}
+
+    async def search(query):
+        result = await user.call("search_restaurants", query=query)
+        found = [by_id[d["dish_id"]] for r in result["restaurants"] for d in r["matching_dishes"]]
+        assert found and result["exact_match"], query
+        return found, result["note"]
+
+    for query in ("spicy", "something spicy for dinner", "teekha", "hot and spicy noodles"):
+        assert all(d["spice_level"] >= 3 for d in (await search(query))[0]), query
+    for query in ("mild", "not too spicy", "paneer without masaledar"):
+        assert all(d["spice_level"] <= 1 for d in (await search(query))[0]), query
+    assert all(d["veg_type"] == "nonveg" for d in (await search("non-veg food"))[0])
+    for query in ("no peanuts", "street food without peanuts", "peanut-free street food", "something spicy, no nuts"):
+        found, note = await search(query)
+        assert all("peanut" not in d["allergens"] for d in found) and "call add_allergy" in note, query
+
+
+def test_words_that_are_no_food_are_in_no_name():
+    """Otherwise a search for that dish or restaurant would no longer find it."""
+    names = [thing["name"] for thing in (*DISHES, *RESTAURANTS)]
+    assert not {word for name in names for word in commerce._words(name)} & (commerce.NOT_FOOD | commerce.SPICY | {"mild", "nonveg"})
 
 
 async def test_search_is_honest_when_nothing_fits(shopper):

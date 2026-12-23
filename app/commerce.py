@@ -50,6 +50,22 @@ def _words(text: str) -> set[str]:
     return {word.removesuffix("s") for word in re.findall(r"\w+", text.lower())} - {""}
 
 
+NOT_FOOD = _words("a and any best breakfast dinner dish dishes eat food for good items lunch meal nice options or order please snacks some something tasty the with")
+SPICY = {"spicy", "hot", "teekha", "masaledar"}
+AVOID = re.compile(r"\b(?:no|not|less|without)[\s-]+(?:(?:too|very|so)\s+)?(\w+)|(\w+)[\s-]+free\b")  # "no nuts", "dairy-free"
+
+
+def _understand(query: str) -> tuple[set[str], str | None, list[str]]:
+    """Assistants write "something spicy without nuts" into the query, although only names of food belong there. One searched
+    for "spicy", was told that Bengaluru has nothing like it, and believed it.
+    Returns the words that name food, the taste ("spicy", "mild" or None) and what to leave out."""
+    text = re.sub(r"\bnon[\s-]?veg\w*", "nonveg", query.lower())
+    avoid = {before or after for before, after in AVOID.findall(text)}
+    words = _words(AVOID.sub(" ", text)) - NOT_FOOD
+    taste = "mild" if avoid & SPICY or "mild" in words else "spicy" if words & SPICY else None
+    return words - SPICY - {"mild"}, taste, normalise_allergens(avoid - SPICY)
+
+
 def _match_score(wanted: set[str], row: dict) -> int:
     """How many of the wanted words fit this dish. Words from the restaurant's name count only if there are at
     least two ("Dosa Junction"), because one word misleads: Biryani Express 31 sells only desserts."""
@@ -57,10 +73,10 @@ def _match_score(wanted: set[str], row: dict) -> int:
         have = _words(text)
         return {word for word in wanted if word in have or (len(word) > 3 and any(h.startswith(word) for h in have))}
 
-    diet = "veg vegetarian" if row["veg_type"] == "veg" else ""
-    if diet and row["jain_friendly"]:
-        diet += " jain"
-    food, place = found_in(f"{row['name']} {row['cuisine']} {diet}"), found_in(row["restaurant_name"])
+    also = {"veg": "veg vegetarian", "nonveg": "nonveg"}.get(row["veg_type"], "") + {"Desserts": " sweet", "Healthy": " light"}.get(row["cuisine"], "")
+    if row["veg_type"] == "veg" and row["jain_friendly"]:
+        also += " jain"
+    food, place = found_in(f"{row['name']} {row['cuisine']} {also}"), found_in(row["restaurant_name"])
     return len(food | place if len(place) > 1 else food)
 
 
@@ -71,6 +87,13 @@ async def search_restaurants(
     max_price: int | None = None, min_rating: float | None = None, max_eta_minutes: int | None = None,
     min_spice: int | None = None, max_spice: int | None = None, sort_by: str = "rating",
 ) -> SearchResult:
+    words, taste, unwanted = _understand(query or "")
+    if taste == "spicy" and min_spice is None:
+        min_spice = 3
+    if taste == "mild" and max_spice is None:
+        max_spice = 1
+    eater = user | {"allergens": [*user["allergens"], *unwanted]}
+
     async with pool.connection() as conn:
         rows = await (await conn.execute(
             f"""select {DISH_COLUMNS} from dishes d join restaurants r on r.id = d.restaurant_id
@@ -91,7 +114,6 @@ async def search_restaurants(
 
     # Keep the dishes that match the most words. "paneer biryani" in a city without biryani
     # therefore still finds other paneer dishes, and the note says the match is not exact.
-    words = _words(query or "")
     best = max((_match_score(words, dish) for dish in found), default=0)
     exact = bool(found) and best == len(words)
     found = [dish for dish in found if _match_score(words, dish) == best] if best or not words else []
@@ -100,7 +122,7 @@ async def search_restaurants(
     for dish in found:
         if not dish["is_open"]:
             closed.add(dish["restaurant_name"])
-        elif reason := blocked(user, dish):
+        elif reason := blocked(eater, dish):
             left_out[reason.rule] += 1
         else:
             safe.append(dish)
@@ -122,8 +144,11 @@ async def search_restaurants(
     wanted = f"'{query or cuisine}'" if query or cuisine else "these filters"
     if (query or cuisine) and (veg_only or {max_price, min_rating, max_eta_minutes, min_spice, max_spice} != {None}):
         wanted += " within these filters"
+    note = await _search_note(user, wanted, exact, bool(hits), left_out, closed)
+    if missing := set(unwanted) - set(user["allergens"]):
+        note += f" What is known to contain {', '.join(sorted(missing))} was left out, but only in this search. If it is an allergy, call add_allergy: then the cart is checked too."
     return SearchResult(
-        note=await _search_note(user, wanted, exact, bool(hits), left_out, closed),
+        note=note,
         exact_match=exact and bool(hits),
         left_out=left_out,
         restaurants=list(hits.values()),

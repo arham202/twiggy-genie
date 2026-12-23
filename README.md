@@ -151,6 +151,8 @@ It costs nothing: everything runs on free tiers. The table shows what the same t
 | Second | #34 "a dessert under 150" | Hyderabad has none. Genie said so and asked twice about the higher price, but my scripted customer agreed to break their own limit | The customer now keeps to their limit |
 | Third | #1, #7, #9 and 12 more | "Which one would you like?", although the request was clear | Code takes the question tool away once there are safe matches |
 
+**Found by looking, not by a check:** Genie once searched for the *word* "spicy", and the server answered that Bengaluru has nothing like it. Only names of dishes counted. He recovered with a second search, so no check failed. Now the server understands "spicy", "mild" and "no nuts" wherever an assistant writes them.
+
 **Without Genie:** `python -m evals.outsider` gives 15 of these intents to a plain assistant that has one sentence of prompt and the same MCP tools. This is how Claude, Cursor or a test script meets the server. An early try found a hole that 80 conversations with Genie had missed: the assistant searched under ₹150, forgot the limit, and previewed ₹184 without a warning. The server now remembers the limit itself.
 
 The latest try solved [13 of 15](evals/results-outsider.json). Once the free model stopped in the middle of a sentence. And once it called `place_order` right after the preview, without asking anyone. The dish was safe and under the limit, but nobody had said yes. **A server can insist on a preview. It cannot hear whether the user agreed.** Genie cannot make this mistake, because code gives him the order tool only after a yes. For other assistants the tools say when to stop, and `place_order` is marked as destructive, so that their app can ask the user before it runs.
