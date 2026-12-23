@@ -92,7 +92,7 @@ function paint(ms, seconds = 0) {
   // Down on the lid the hat is as big as the cooker needs it, on his head as big as he likes it.
   const shake = name === "cooking" && !still.matches ? 1 : 0, out = Math.min(rise, 1), foot = (y + .215) * rise * size - (1 - out) * pot * .0177;
   $("hat").style.transform = `translate(-50%, -100%) translate(${x * rise * size + Math.sin(t * 61) * shake * 1.5}px, ${-foot - jet * size * .06 - Math.abs(Math.sin(t * 47)) * shake * 3}px)`
-    + ` rotate(${(x * 60 - 4) * rise + Math.sin(t * 53) * shake * 2.5 + Math.sin(t * 40) * jet * 5}deg) scale(${1 + (.32 * size / (pot * .07545) - 1) * out})`;
+    + ` rotate(${(x * 60 - 4) * rise + Math.sin(t * 53) * shake * 2.5 + Math.sin(t * 40) * jet * 5}deg) scale(${1 + (.32 * size / (pot * .075) - 1) * out})`;
 }
 
 let last = 0, running = false;

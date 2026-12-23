@@ -92,13 +92,13 @@ nav a[aria-current] { background: #fff; color: var(--ink) }
 #kitchen { --frame: max(118vw, 235svh); --genie: 47svh; position: absolute; inset: 0 0 auto; height: calc(max(100svh, 36rem) + 5rem); overflow: clip; z-index: 1; pointer-events: none }
 #whistle { position: absolute; left: 50%; top: max(50svh, 18rem) }
 #whistle > * { position: absolute }
-#pot { width: var(--frame); aspect-ratio: 2200 / 1218; left: calc(var(--frame) * -.41307); top: calc(var(--frame) * -.15074) }
+#pot { width: var(--frame); aspect-ratio: 3000 / 1661; left: calc(var(--frame) * -.41307); top: calc(var(--frame) * -.15074) }
 #pot i { position: absolute; background: var(--cooker) 0 0 / 100% 100% }
-#pot .cooker { left: 15.863%; top: 26.792%; width: 72.682%; height: 62.744% }
-#pot .valve { left: 29.5%; top: 30.473%; width: 4.773%; height: 6.464%; background-image: var(--valve) }
+#pot .cooker { left: 15.833%; top: 26.770%; width: 72.700%; height: 62.760% }
+#pot .valve { left: 29.533%; top: 30.450%; width: 4.733%; height: 6.463%; background-image: var(--valve) }
 #steam { height: var(--genie); aspect-ratio: 1.3 / 1.5; left: calc(var(--genie) * -.43333); bottom: -2px }
 #steam.picture { background: url(img/genie.webp) 50% / 100% 100% }
-#hat { width: calc(var(--frame) * .07545); aspect-ratio: 166 / 201; background: var(--weight) 0 0 / 100% 100%; transform-origin: 50% 100% }
+#hat { width: calc(var(--frame) * .075); aspect-ratio: 225 / 273; background: var(--weight) 0 0 / 100% 100%; transform-origin: 50% 100% }
 #face { width: calc(var(--genie) * .4133); aspect-ratio: 1; margin: calc(var(--genie) * -.20667); overflow: visible; fill: var(--ink); transition: opacity .12s; pointer-events: auto; cursor: pointer }
 #face circle { fill: #fff }
 #face .look { transform: translate(var(--look)) }
@@ -152,10 +152,10 @@ nav a[aria-current] { background: #fff; color: var(--ink) }
 .plate.out:hover img, .blocked:hover img { opacity: 1; scale: 1; rotate: 0deg; transition: none }
 
 #trick { background: var(--ink); --focus: #fff; overflow: clip }
-#lid { position: absolute; left: 0; bottom: 0; width: 64%; aspect-ratio: 1500 / 1100 }
+#lid { position: absolute; left: 0; bottom: 0; width: 64%; aspect-ratio: 2000 / 1467 }
 #lid i { position: absolute }
-#lid .lid-close { left: 0; top: 21.364%; width: 100%; height: 78.636%; background: url(img/lid-close.webp) 0 0 / 100% 100%; mask: linear-gradient(90deg, #000 40%, #000c 55%, #0006 72%, #0002 86%, #0000) }
-#lid .valve-close { left: 37.533%; top: 43.636%; width: 15.667%; height: 20.091%; background: url(img/valve-close.webp) 0 0 / 100% 100% }
+#lid .lid-close { left: 0; top: 21.336%; width: 100%; height: 78.664%; background: url(img/lid-close.webp) 0 0 / 100% 100%; mask: linear-gradient(90deg, #000 40%, #000c 55%, #0006 72%, #0002 86%, #0000) }
+#lid .valve-close { left: 37.550%; top: 43.629%; width: 15.650%; height: 20.102%; background: url(img/valve-close.webp) 0 0 / 100% 100% }
 .attack { position: relative; display: grid; gap: 1.25rem; width: 44%; margin-left: auto }
 #tricks { display: grid; gap: .625rem }
 #tricks button { width: 100%; min-height: 3.5rem; padding: .5rem 1.25rem; text-align: left; font-size: 1.125rem; background: #ffffff14; border-radius: 1.25rem }
@@ -289,7 +289,7 @@ summary::-webkit-details-marker { display: none }
 .hint, .about, #order-about, #cart-restaurant, #cart-empty { color: var(--soft) }
 #rules { display: grid; gap: .375rem }
 #rules li { display: grid; grid-template-columns: 1.625rem auto 1fr; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.125rem }
-#rules li::before { content: ""; width: 1.625rem; aspect-ratio: 105 / 79; background: var(--valve) 0 0 / 100% 100% }
+#rules li::before { content: ""; width: 1.625rem; aspect-ratio: 142 / 107; background: var(--valve) 0 0 / 100% 100% }
 #rules li:has(small:not(:empty))::before { animation: hop .6s var(--ease) }
 @keyframes hop { 25%, 65% { translate: 0 -.35rem; rotate: -8deg } 45% { translate: 0 0 } }
 #rules small { justify-self: end; font-size: .875rem; color: var(--ground); text-align: right; line-height: 1.2 }
