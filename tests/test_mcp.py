@@ -313,7 +313,8 @@ async def test_search_understands_tastes_in_the_query(shopper):
 
 
 @pytest.mark.parametrize("query", ["no peanuts", "no dairy or peanuts", "chikki without any peanuts", "tree-nut-free", "nut free dessert",
-                                   "I am allergic to peanuts", "peanut allergy", "not too spicy", "no meat", "peanut nahi", "bina peanut"])
+                                   "I am allergic to peanuts", "peanut allergy", "not too spicy", "no meat", "peanut nahi",
+                                   "paneer nahin", "bina peanut", "eggless brownie", "dessert except brownie"])
 async def test_a_query_that_excludes_something_never_finds_it(shopper, query):
     """The first try to read such queries searched for peanuts when it was asked for "no dairy or peanuts"."""
     result = await (await shopper(diet="nonveg", allergens=[])).call("search_restaurants", query=query)

@@ -161,7 +161,7 @@ My first version also tried to understand "no peanuts". A review found that "no 
 
 **What the 40 intents never test:** in all of them, the allergy is in the profile already. Someone new says it only in the chat. So I wrote [8 more](evals/only_in_chat.py), such as "a dessert without nuts" and "no onion and no garlic, something for dinner". In a first try the food was safe every time, but twice only because the AI was careful: it had not saved the allergy, so no code was checking. A clearer sentence in the tools changed that. Genie now [saves it in 8 of 8](evals/results-only-in-chat.json). A plain assistant without my prompt [chose safe food in 8 of 8 and saved the allergy in 6](evals/results-only-in-chat-outsider.json).
 
-The same try showed an answer that was true only by luck. Genie promised a dish "without onion and garlic", but no restaurant labels those. Now code offers only Jain-friendly dishes then, because only those are known to be without them.
+The next try showed an answer that was true only by luck. Genie promised a dish "without onion and garlic", but no restaurant labels those. Now code offers only Jain-friendly dishes then, because only those are known to be without them.
 
 **Without Genie:** `python -m evals.outsider` gives 15 of these intents to a plain assistant that has one sentence of prompt and the same MCP tools. This is how Claude, Cursor or a test script meets the server. An early try found a hole that 80 conversations with Genie had missed: the assistant searched under ₹150, forgot the limit, and previewed ₹184 without a warning. The server now remembers the limit itself.
 

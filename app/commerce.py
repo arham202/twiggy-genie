@@ -55,7 +55,7 @@ NOT_FOOD = _words("a and any best breakfast dinner dish dishes eat food for good
 SPICY = {"spicy", "hot", "teekha", "masaledar"}
 
 # "No dairy or peanuts" must never find peanuts. Reading such words wrongly is dangerous, so the assistant is told how to say it.
-EXCLUDES = re.compile(r"\b(no|not|non|without|less|avoid|free|allerg\w*|nahi|bina)\b")
+EXCLUDES = re.compile(r"\b(no|not|non|without|less|eggless|avoid|except|free|allerg\w*|nahi+n?|bina)\b")
 HOW_TO_EXCLUDE = ("Nothing was searched: a query can only name food, not exclude it. For an allergy call add_allergy, which also protects the "
                   "cart. For 'not spicy' use max_spice=1, for 'no meat' veg_only=true. Then search again, with only the name of the food or no query.")
 
