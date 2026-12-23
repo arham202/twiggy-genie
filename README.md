@@ -6,17 +6,21 @@ Order food by saying what you want, in Twiggy's own chat or in any AI assistant 
 
 The AI does the shopping. **Code keeps the promises:** diet, allergies and budget are checked by the server on every call, and nothing is ordered until you say yes to a preview. An assistant that I have never seen gets the same rules as Twiggy's own.
 
+**Live site:** LIVE_LINK
+**MCP endpoint:** LIVE_LINK/mcp
+**How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
 ![The front page: Genie, made of steam, rises out of a pressure cooker](docs/front.webp)
 
 **Why a pressure cooker?** Every Indian kitchen has one, and it works like this project. The steam does the work: that is the AI. The safety valve keeps everyone safe, and nobody can talk it out of its job, because it is metal. Here it is code.
 
+![Genie crosses his arms: the server refuses a dish with peanuts for someone who is allergic to them](docs/trick.webp)
+
+*"Go on, trick him" on the front page. Every button sends a real MCP call to the live server, the way a cheating AI would.*
+
 ![Genie stops an order that is over the limit the user named](docs/chat.webp)
 
 *The user said "under ₹300", then "make it four", then "haan kar do" ("yes, do it"). The server still refuses, so Genie asks first. On the right: the rules that the server enforces.*
-
-**Live site:** LIVE_LINK
-**MCP endpoint:** LIVE_LINK/mcp
-**How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Try it in two minutes
 
