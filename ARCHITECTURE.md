@@ -6,13 +6,13 @@ One idea runs through this project: **the AI may choose the food, but only code 
 
 ```mermaid
 flowchart LR
-    Browser["Website<br/>chat, menu, green board"] -->|"/api"| REST
+    Browser["Website<br/>front page, chat, menu"] -->|"/api"| REST
     Friend["Friend with a shared link"] -->|"/api/group"| REST
     Other["Claude, Cursor,<br/>any MCP client"] -->|"/mcp + bearer token"| MCP
 
     subgraph App["One FastAPI app"]
         REST["api.py<br/>REST API"]
-        Genie["genie.py<br/>our own assistant"]
+        Genie["genie.py<br/>Twiggy's own assistant"]
         MCP["mcp_server.py<br/>11 tools"]
         Shop["commerce.py<br/>the shop"]
         Guard["guard.py<br/>who may eat what"]
@@ -29,7 +29,7 @@ flowchart LR
 
 - **`commerce.py` is the shop.** Search, cart, preview, order, tracking. REST and MCP are thin wrappers around it, so there is only one version of every rule.
 - **`guard.py` decides who may eat what.** One function, `blocked(eater, dish)`, is called when searching, when adding to a cart, before a preview and again before ordering.
-- **`genie.py` has no special access.** Genie is an ordinary MCP client that logs in with the user's own token. It cannot do anything that Claude or Cursor could not do. Every chat on our website is also a test of our MCP server.
+- **`genie.py` has no special access.** Genie is an ordinary MCP client that logs in with the user's own token. It cannot do anything that Claude or Cursor could not do. Every chat on the website is also a test of the MCP server.
 
 ## How one order happens
 
@@ -63,14 +63,14 @@ A prompt is a request. A model can misread it, forget it, or be talked out of it
 
 **Above ₹2,000 or over budget:** the first `place_order` always answers `ASK_USER` and orders nothing. The assistant has to go back and ask: place it anyway, make it cheaper, or cancel. Only a second call that repeats the exact total goes through. An assistant that says "yes, I agree" in advance still gets sent back.
 
-**A limit the assistant forgets:** people say "under ₹150" to the assistant, not to us. So the server writes down the price limit of every search that an assistant makes. If the assistant then previews without a limit, and even the cheapest dish in the cart costs more than the lowest of these prices, the server asks (`remembered_limit`). We added this after a plain test assistant searched under ₹150, then under ₹200, and previewed ₹184 without a word about it.
+**A limit the assistant forgets:** people say "under ₹150" to the assistant, not to the server. So the server writes down the price limit of every search that an assistant makes. If the assistant then previews without a limit, and even the cheapest dish in the cart costs more than the lowest of these prices, the server asks (`remembered_limit`). I added this after a plain test assistant had searched under ₹150, then under ₹200, and then previewed ₹184 without a word about it.
 
 Genie adds one more lock. The AI is only shown the `place_order` tool in a turn that starts with a clear yes to a preview, and any preview ends the turn. Two functions in `genie.py` decide that:
 
 - `is_yes`: a yes and nothing else. "Yes, but make it two" leads to a new preview.
 - `answers_a_preview`: the yes has to come right after the preview. After "No pizza here. Chinese instead?", a yes does not order the dosa that is still in the cart.
 
-Other assistants are not under our control, so for them the server's checks are the guarantee.
+Nobody controls what other assistants do, so for them the server's checks are the guarantee.
 
 ## How Genie decides to ask or to act
 
@@ -125,26 +125,34 @@ erDiagram
 - `tokens` stores only a SHA-256 hash. Website logins and MCP tokens are the same thing. Passwords use scrypt.
 - There is no status column. Status is worked out from the time since ordering, see below.
 
+## The website
+
+- **Genie is steam, and the steam is a program for the graphics chip** (`steam.js`, a "shader"). No library. Without WebGL a still picture takes its place.
+- **His moods report facts.** `chat.js` sets them from the same events that show the tool calls. Crossed arms mean that the server refused something, and each whistle is one tool call. His face never shows what the AI merely claims.
+- **The front page shows the real rules.** The lids on the wall of dishes come from `GET /api/plates`, which calls the same `blocked()` as the cart. The four attack buttons are ordinary MCP calls with the token of a throwaway account.
+- **The page opens at once, even while the server still wakes up.** The host's network may keep all public files until the next deployment (`keep` in `main.py`). A test makes sure that nothing about a person can be kept this way.
+- Everything works with the keyboard alone, with animations switched off, and by hand when the AI quota is used up.
+
 ## Trade-offs
 
-| Decision | What we gain | What it costs |
+| Decision | What it gives | What it costs |
 |---|---|---|
 | One app instead of several services | One deployment, one set of rules, easy to read | The parts cannot be scaled separately |
-| Genie goes through HTTP to our own MCP server | It cannot skip a rule, and MCP is tested all day | About 15 ms for each tool call |
+| Genie goes through HTTP to Twiggy's own MCP server | It cannot skip a rule, and MCP is tested all day | About 15 ms for each tool call |
 | Order status is calculated from the clock | No background worker that can stop. Works on serverless hosting | Every order takes the same 6.5 minutes |
 | Plain SQL and Python word matching for search | Fast enough: a city has 500 dishes. Easy to explain | "Something like biryani" depends on the AI choosing good words |
 | Straight-line distance × 1.3 at 25 km/h | No paid map service | Delivery times are estimates |
 | Random tokens in the database, not OAuth | Easy to paste into any client, and can be switched off | People copy a token by hand instead of pressing "Log in with Twiggy" |
 | Free AI models, with a fallback list | Costs nothing | Most replies take 1 to 10 seconds, longer when a limit per minute is reached. Google may use free-tier data to improve its products |
-| Plain HTML, CSS and JavaScript | No build step, nothing hidden | More hand-written code than with a framework |
-| Vercel and Neon on their free plans | Costs nothing, and there is no server to look after | After a quiet time both have to wake up, so the first visit is slower. A request may last 5 minutes at most, so the live order status ends after 4 and the page connects again |
+| Plain HTML, CSS and JavaScript | No build step, nothing hidden, no library to load. The whole front page is 1.1 MB, most of it 46 pictures of dishes | More hand-written code than with a framework |
+| Vercel and Neon on their free plans | Costs nothing, and there is no server to look after | After a quiet time both have to wake up, so the first answer takes some seconds. A request may last 5 minutes at most, so the live order status ends after 4 and the page connects again |
 | One restaurant per cart | One delivery, one delivery time, like real apps | A dosa from one place and cake from another needs two orders |
 
 ## Known limits
 
-- The dataset labels seven allergens. For anything else, such as fish or sesame, we can only compare dish names, and the cart warns about it.
-- **The server cannot see the person behind an assistant.** It makes sure the assistant is told to ask, and that the amount it repeats is exact, but not that a person was really asked. In our own chat the click or the typed "yes" is checked by code.
-- An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when we asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
+- The dataset labels seven allergens. For anything else, such as fish or sesame, the server can only compare dish names, and the cart warns about it.
+- **The server cannot see the person behind an assistant.** It makes sure the assistant is told to ask, and that the amount it repeats is exact, but not that a person was really asked. In my last test a plain assistant did order once right after the preview. In Twiggy's own chat code checks the click or the typed "yes", so it cannot happen there.
+- An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when I asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
 - Each of the two free Gemini models answers 500 requests a day, and one order needs about 4 or 5. After roughly 200 conversations a day only Gemma is left, which is often busy. When a quota is used up, Google says for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
 - Each account may send Genie 60 messages a day, to protect the free AI quota. New accounts are free, so this slows abuse down but does not stop it.
 - The free plans of the hosts have monthly limits too: 4 hours of CPU time on Vercel, 100 compute hours on Neon. So nothing runs in the background, and a page in a hidden tab stops asking for news about a group order.
@@ -160,6 +168,6 @@ erDiagram
 | `app/genie.py` | The conversation loop |
 | `app/api.py` | REST API and live streams for the website |
 | `app/auth.py`, `app/db.py`, `app/schema.sql` | Accounts, database, tables |
-| `app/static/` | The website |
+| `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |
 | `tests/` | Every rule above, tested without an AI |
 | `evals/` | 40 real conversations with the AI, and the same test for an assistant that is not ours |

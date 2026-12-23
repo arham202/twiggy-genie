@@ -1,4 +1,6 @@
-﻿Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek)
+anek.woff2 (a smaller cut of the original: only the characters this site needs)
+
+Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -95,7 +97,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ----------
 
-Copyright 2014 The Yatra Project Authors.
+
+modak.woff2 (a smaller cut of the original: only the characters this site needs)
+
+Copyright (c) 2015 Ek Type (www.ektype.in)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

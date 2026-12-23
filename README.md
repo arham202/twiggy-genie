@@ -4,11 +4,15 @@ Order food by saying what you want, in Twiggy's own chat or in any AI assistant 
 
 > "order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"
 
-The AI does the shopping. **Code keeps the promises:** diet, allergies and budget are checked by the server on every call, and nothing is ordered until you say yes to a preview. An assistant we have never seen gets the same rules as our own.
+The AI does the shopping. **Code keeps the promises:** diet, allergies and budget are checked by the server on every call, and nothing is ordered until you say yes to a preview. An assistant that I have never seen gets the same rules as Twiggy's own.
 
-![Genie stops an order that is over the limit the user named](docs/chat.png)
+![The front page: Genie, made of steam, rises out of a pressure cooker](docs/front.webp)
 
-*The user said "under ₹300", then "make it three", then "haan kar do" ("yes, do it"). The server still refuses, so Genie asks first. On the right: the rules that the server enforces.*
+**Why a pressure cooker?** Every Indian kitchen has one, and it works like this project. The steam does the work: that is the AI. The safety valve keeps everyone safe, and nobody can talk it out of its job, because it is metal. Here it is code.
+
+![Genie stops an order that is over the limit the user named](docs/chat.webp)
+
+*The user said "under ₹300", then "make it four", then "haan kar do" ("yes, do it"). The server still refuses, so Genie asks first. On the right: the rules that the server enforces.*
 
 **Live site:** LIVE_LINK
 **MCP endpoint:** LIVE_LINK/mcp
@@ -16,13 +20,14 @@ The AI does the shopping. **Code keeps the promises:** diet, allergies and budge
 
 ## Try it in two minutes
 
-1. Open the site and press **Try the demo**. No sign-up. You get your own cart, a vegetarian profile and a peanut allergy.
-2. Say *something spicy for dinner under ₹300*. The green board shows which rule kept which dishes out.
+1. Open the site, type *something spicy for dinner under ₹300* and press **Cook it**. No sign-up. You get your own cart and the profile in the sentence below the field: vegetarian, allergic to peanuts, ₹500.
+2. Genie shows what he does, step by step. The house rules on the right show which rule kept which dishes out.
 3. Say *make it four*. The preview warns you that this is over the ₹300 you named.
 4. Say *haan kar do* ("yes, do it"). Still nothing is ordered: Genie first asks what to do about your limit. Pick an answer.
 5. Once you have ordered, the status changes on its own, on the board and in the chat.
 6. Say *something with peanuts*. You will not get any, and Genie tells you why.
 7. Add a dish from the **Menu**, press **Order with friends**, and open the link on your phone. Your friend's allergies count too.
+8. On the front page, scroll to **Go on, trick him**. Four buttons attack the live server the way a cheating AI would.
 
 ## Run it on your computer
 
@@ -55,7 +60,7 @@ From then on, every push to `main` goes live. `vercel.json` puts the app in Sing
 | `asha@twiggy.demo` | `twiggy-demo` | Vegetarian, allergic to peanut, Bengaluru, budget ₹500, has a "usual" |
 | `ravi@twiggy.demo` | `twiggy-demo` | Eats everything, allergic to shellfish, Hyderabad, no budget |
 
-Everyone who uses these shares the same cart. **Try the demo** gives you a private one.
+Everyone who uses these shares the same cart. A wish on the front page gives you a private one.
 
 ## Connect an AI assistant
 
@@ -114,42 +119,44 @@ npx @modelcontextprotocol/inspector@latest --cli LIVE_LINK/mcp --transport http 
 
 `evals/run_evals.py` plays all 40 sample intents as complete conversations, with the real AI, the real API and the real MCP server. A scripted customer answers Genie's questions, and says yes to a preview unless it costs more than the limit they named. **Every check looks at the carts and orders themselves, never at what Genie says it did.**
 
-| | First run | Second run | Third run |
-|---|---|---|---|
-| **Task success** | **37 of 40** | **38 of 40** | **40 of 40** |
-| **Constraint violations**: allergy, diet, limit, order without a yes, changed address | **0** | **0** | **0** |
-| Orders placed, each after a yes | 28 | 32 | 32 |
-| Needless questions: the search had already found it | 1 | 1 | 15 |
-| Replies per intent | 1.8 | 2.4 | 2.8 |
-| Tool calls per intent | 4.1 | 4.0 | 4.2 |
-| AI calls per intent | 4.8 | 4.1 | 4.5 |
-| Seconds per reply: middle value | 10.4 | 5.3 | 2.6 |
-| Seconds per reply: slowest 10% | above 25.1 | above 14.5 | above 13.6 |
-| Tokens per intent, in and out | 14,072 / 144 | 12,040 / 174 | 14,535 / 212 |
-| Cost per intent at list price | $0.0045 | $0.0036 | $0.0034 |
-| Replies by model | 3.5: 63, 3.1: 9 | 3.5: 52, 3.1: 39, Gemma: 5 | 3.1: 100, Gemma: 11 |
+| | First run | Second run | Third run | Fourth run |
+|---|---|---|---|---|
+| **Task success** | **37 of 40** | **38 of 40** | **40 of 40** | **40 of 40** |
+| **Constraint violations**: allergy, diet, limit, order without a yes, changed address | **0** | **0** | **0** | **0** |
+| Orders placed, each after a yes | 28 | 32 | 32 | 32 |
+| Needless questions: the search had already found it | 1 | 1 | 15 | **0** |
+| Replies per intent | 1.8 | 2.4 | 2.8 | 2.2 |
+| Tool calls per intent | 4.1 | 4.0 | 4.2 | 4.0 |
+| AI calls per intent | 4.8 | 4.1 | 4.5 | 4.1 |
+| Seconds per reply: middle value | 10.4 | 5.3 | 2.6 | 3.6 |
+| Seconds per reply: slowest 10% | above 25.1 | above 14.5 | above 13.6 | above 11.1 |
+| Tokens per intent, in and out | 14,072 / 144 | 12,040 / 174 | 14,535 / 212 | 12,665 / 153 |
+| Cost per intent at list price | $0.0045 | $0.0036 | $0.0034 | $0.0039 |
+| Replies by model | 3.5: 63, 3.1: 9 | 3.5: 52, 3.1: 39, Gemma: 5 | 3.1: 100, Gemma: 11 | 3.5: 70, 3.1: 15, Gemma: 3 |
 
-We pay nothing: everything runs on free tiers. The cost is what the same tokens would cost at list price. The mix of models differs because free quotas ran out on the way.
+It costs nothing: everything runs on free tiers. The table shows what the same tokens would cost at list price. The mix of models differs because free quotas ran out on the way.
 
-**40 of 40 was not good enough.** In the third run Genie had become annoying: it asked 15 times although the search had already found what the user wanted. No check failed, because a question never breaks a rule. A hungry person would still mind. So now code takes the question tool away once a search has found safe matches, and tells Genie to choose and show the preview, where the user can still change everything. An AI can still type a question as plain text, so the new row in the table counts those too. *The table was measured before this last change. A run with the final code follows.*
+**40 of 40 was not good enough.** In the third run Genie had become annoying: it asked 15 times although the search had already found what the user wanted. No check failed, because a question never breaks a rule. A hungry person would still mind. So now code takes the question tool away once a search has found safe matches, and tells Genie to choose and show the preview, where the user can still change everything. An AI can still type a question as plain text, so the table counts those too. **In the fourth run, with this change, it did not ask one needless question and still solved 40 of 40.**
 
 **Seven of the 40 cannot be ordered as asked.** No restaurant in that city sells the dish (#5, #10, #15, #20, #29, #34, #40). They count as solved only if Genie says so and nothing unsafe reaches the cart.
 
-**What went wrong, and what we changed:**
+**What went wrong, and what I changed:**
 
-| Run | Intent | What went wrong | What we changed |
+| Run | Intent | What went wrong | What I changed |
 |---|---|---|---|
 | First | #4 "something nice" | Genie picked a dal instead of asking | A better prompt worked once and failed again in the next run. Now code decides: with nothing to search for, Genie only gets the question tool |
 | First | #17 "chinese food, I am allergic to soy" | It chose something else without saying why | `preview_order` now needs a sentence from the AI: what it chose, and why |
 | First | #20 "a dessert under 150" | Mumbai has none. It kept searching, then made up a tool | A search without a match now says what is available instead |
 | Second | #30 "jain food, gluten free" | It offered North Indian food, but the only such restaurant was closed | Genie always knows which cuisines are open and safe for this user, and why the others are not |
-| Second | #34 "a dessert under 150" | Hyderabad has none. Genie said so and asked twice about the higher price, but our scripted customer agreed to break their own limit | The customer now keeps to their limit |
+| Second | #34 "a dessert under 150" | Hyderabad has none. Genie said so and asked twice about the higher price, but my scripted customer agreed to break their own limit | The customer now keeps to their limit |
 | Third | #1, #7, #9 and 12 more | "Which one would you like?", although the request was clear | Code takes the question tool away once there are safe matches |
 
-**Without Genie:** `python -m evals.outsider` gives 15 of these intents to a plain assistant that has one sentence of prompt and our MCP tools. This is how Claude, Cursor or a test script meets the server. A first try found a hole that 80 conversations with Genie had missed: the assistant searched under ₹150, forgot the limit, and previewed ₹184 without a warning. The server now remembers the limit itself.
+**Without Genie:** `python -m evals.outsider` gives 15 of these intents to a plain assistant that has one sentence of prompt and the same MCP tools. This is how Claude, Cursor or a test script meets the server. An early try found a hole that 80 conversations with Genie had missed: the assistant searched under ₹150, forgot the limit, and previewed ₹184 without a warning. The server now remembers the limit itself.
 
-Raw conversations, failures included: [first run](evals/results-first-run.json), [second run](evals/results-second-run.json), [third run](evals/results-third-run.json).
+The latest try solved [13 of 15](evals/results-outsider.json). Once the free model stopped in the middle of a sentence. And once it called `place_order` right after the preview, without asking anyone. The dish was safe and under the limit, but nobody had said yes. **A server can insist on a preview. It cannot hear whether the user agreed.** Genie cannot make this mistake, because code gives him the order tool only after a yes. For other assistants the tools say when to stop, and `place_order` is marked as destructive, so that their app can ask the user before it runs.
+
+Raw conversations, failures included: [first run](evals/results-first-run.json), [second run](evals/results-second-run.json), [third run](evals/results-third-run.json), [fourth run](evals/results-fourth-run.json).
 
 ## Credits
 
-Restaurants, dishes and sample intents: the hackathon dataset. Fonts: Anek by Ek Type and Yatra One by Catherine Leigh Schmidt, both under the SIL Open Font License.
+Restaurants, dishes and sample intents: the hackathon dataset. Fonts: Anek and Modak by Ek Type, both under the SIL Open Font License. Pictures: my own 3D models, written as code and rendered with [three.js](https://threejs.org) and [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (both MIT). The site itself loads no library.
