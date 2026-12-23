@@ -1,7 +1,8 @@
-// The green board: the user's rules, the cart and the running order.
+// The board: the user's rules, the cart and the running order.
 // Everything on it comes from the server. Genie's own words never appear here.
 
-import { $, api, count, h, icon, label, rupees, stepper, vegMark } from "./common.js";
+import { $, api, count, h, icon, label, picture, rupees, stepper, vegMark } from "./common.js";
+import { freeCoriander, mood, whistle } from "./genie.js";
 
 const DIETS = { veg: "Vegetarian only", jain: "Jain only", eggetarian: "No meat or fish" };
 const STAGES = {
@@ -50,8 +51,8 @@ export function showCart(next) {
   decide(null);
   $("cart-lines").replaceChildren(...cart.items.map((item) =>
     h("li", {},
-      vegMark(item.veg_type),
-      h("span", { class: "name" }, item.name, item.for_person && h("small", {}, `for ${item.for_person}`)),
+      picture(item.name),
+      h("span", { class: "name" }, vegMark(item.veg_type), item.name, item.for_person && h("small", {}, `for ${item.for_person}`)),
       item.for_person ? h("span", { class: "times" }, `× ${item.quantity}`)
         : stepper(item.name, item.quantity, (quantity) => tryTo(() => api("PUT", `/cart/items/${item.dish_id}`, { quantity }).then(showCart))),
       h("span", { class: "price" }, rupees(item.line_total)))));
@@ -62,7 +63,17 @@ export function showCart(next) {
   $("cart-empty").hidden = cart.items.length > 0;
   $("cart-full").hidden = cart.items.length === 0;
   if (!cart.items.length) showShare(null);  // ordered or emptied: nothing left to share
+  fillTiffin($("tiffin"), cart.items.length, cart.items.length ? "open" : "");
   updateBar();
+}
+
+/** The cart as a steel tiffin: one box for each dish, up to four. The lid is missing, "open" or "closed", and only an order closes it. */
+function fillTiffin(tiffin, dishes, lid) {
+  const boxes = Math.max(1, Math.min(dishes, 4)), old = tiffin.querySelectorAll(".box").length;
+  if (old === boxes && !!lid === !!tiffin.querySelector(".top")) return;  // no change, so nothing falls into place again
+  tiffin.style.setProperty("--boxes", boxes);
+  tiffin.replaceChildren(...Array.from({ length: boxes }, (_, i) => h("i", { class: i < old ? "box there" : "box", style: `--i:${i}` })));
+  if (lid) tiffin.append(h("i", { class: `top ${lid}`, style: `--i:${boxes}` }));
 }
 
 export const refreshCart = async () => showCart(await api("GET", "/cart"));
@@ -104,6 +115,9 @@ const placeOrder = (preview, acknowledged_total) => tryTo(async () => {
     const placed = await api("POST", "/orders", { confirmation_id: preview.confirmation_id, acknowledged_total });
     showCart(EMPTY);
     track(placed.order_id);
+    whistle();
+    mood("happy", 6);
+    freeCoriander();
   } catch (error) {
     if (error.code !== "ASK_USER") throw error;
     decide(`Not ordered yet. ${preview.ask_reasons.join(" ")} What should we do?`,
@@ -132,6 +146,8 @@ function showOrder() {
   const reached = Object.keys(STAGES).indexOf(order.status);
   $("order").hidden = false;
   $("order-title").textContent = order.status === "CANCELLED" ? "Order cancelled" : "Your order";
+  if ($("packed").dataset.order !== order.order_id) fillTiffin($("packed"), order.items.length, "closed");
+  $("packed").dataset.order = order.order_id;
   $("order-about").textContent = `${order.items.map((item) => `${item.quantity} × ${item.name}`).join(", ")} from ${order.restaurant}, ${rupees(order.total)}`;
   $("stages").hidden = order.status === "CANCELLED";
   $("stages").replaceChildren(...Object.values(STAGES).map((text, i) =>

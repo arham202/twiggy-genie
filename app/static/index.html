@@ -3,57 +3,155 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-  <title>Twiggy Genie</title>
-  <meta name="description" content="Order food by saying what you want. Your diet, allergies and budget are enforced by code, not by the AI.">
-  <meta name="theme-color" content="#d9efe0">
+  <title>Twiggy Genie: make a wish, wait for the whistle</title>
+  <meta name="description" content="Order food by saying what you want. Genie searches 3,000 dishes, keeps out what you cannot eat and orders nothing until you say yes.">
+  <meta name="theme-color" content="#d30f6b">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script src="/static/clock.js"></script>
+  <link rel="preload" href="/static/fonts/modak.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script type="module" src="/static/app.js"></script>
 </head>
-<body>
+<body class="front">
 
-<!-- Signed out -->
-<main id="welcome" hidden>
-  <p class="brand"><svg class="logo"><use href="/static/icons.svg#logo"></use></svg>Twiggy Genie</p>
-  <div class="pitch">
-    <h1>Say what you want to eat</h1>
-    <p class="said">“Something spicy <mark>under ₹300</mark> in 30 minutes, <mark>no peanuts</mark>. <mark>I’m vegetarian</mark>.”</p>
-    <p>Genie finds it, fills your cart and waits for your yes. Your limits go up on the green board, and no AI can wipe them off.</p>
-    <button id="demo" class="primary">Try the demo</button>
-    <p class="hint">No sign-up. You get a cart of your own, a vegetarian profile and a peanut allergy.</p>
-    <p class="problem" id="demo-problem" role="alert"></p>
+<!-- Genie and his cooker. Decoration that reacts: everything he "says" is also written in the page. -->
+<div id="kitchen" aria-hidden="true">
+  <div id="whistle">
+    <div id="pot"><i class="cooker"></i><i class="valve"></i></div>
+    <canvas id="steam"></canvas>
+    <i id="hat"></i>
+    <svg id="face" viewBox="-100 -100 200 200">
+      <g class="cheeks"><ellipse cx="-50" cy="16" rx="13" ry="8"/><ellipse cx="50" cy="16" rx="13" ry="8"/></g>
+      <g class="look">
+        <g class="eye"><ellipse cx="-26" cy="-8" rx="12" ry="16.500"/><circle cx="-30" cy="-14" r="4.600"/><circle cx="-22.500" cy="-2.500" r="2.200"/></g>
+        <g class="eye"><ellipse cx="26" cy="-8" rx="12" ry="16.500"/><circle cx="22" cy="-14" r="4.600"/><circle cx="29.500" cy="-2.500" r="2.200"/></g>
+        <path class="brow left" d="M-42-34q15-10 28-2"/><path class="brow right" d="M42-34q-15-10-28-2"/>
+        <path class="mouth" d="M-11 33q11 5 22 0q-1 13-11 13t-11-13z"/>
+        <path class="mooch" d="M0 22C-7 13-19 12-29 19c-9 6-19 8-25 2c-5-5-3-13 4-13c4 0 6 4 4 7c9-3 6-17-6-16c-14 1-19 17-9 27c12 12 34 9 46-1c6-4 11-3 15 1z"/>
+        <path class="mooch" d="M0 22C7 13 19 12 29 19c9 6 19 8 25 2c5-5 3-13-4-13c-4 0-6 4-4 7c-9-3-6-17 6-16c14 1 19 17 9 27c-12 12-34 9-46-1c-6-4-11-3-15 1z"/>
+      </g>
+    </svg>
   </div>
-  <details name="account" id="login-box">
-    <summary>Log in<svg class="icon"><use href="/static/icons.svg#chevron"></use></svg></summary>
-    <form id="login">
-      <label>Email <input name="email" type="email" autocomplete="email" required></label>
-      <label>Password <input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
-      <p class="problem" role="alert"></p>
-      <button class="primary">Log in</button>
-    </form>
-  </details>
-  <details name="account" id="signup-box">
-    <summary>Create an account<svg class="icon"><use href="/static/icons.svg#chevron"></use></svg></summary>
-    <form id="signup">
-      <label>Email <input name="email" type="email" autocomplete="email" required></label>
-      <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters</small></label>
-      <div class="profile-fields"></div>
-      <p class="problem" role="alert"></p>
-      <button class="primary">Create my account</button>
-    </form>
-  </details>
-</main>
+</div>
+
+<!-- The front page -->
+<div id="welcome">
+  <header>
+    <a class="brand" href="#home">Twiggy Genie</a>
+    <nav>
+      <a class="wide" href="#trick">Try to trick him</a>
+      <a class="wide" href="#anywhere">Use your own AI</a>
+      <button class="sound plain"></button>
+      <button id="open-account">Log in</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="hero">
+      <h1><span>Make <br>a wish.</span> <span>Wait for <br>the whistle.</span></h1>
+      <p id="lead">Genie searches 3,000 dishes, keeps out what you can’t eat, and orders nothing until you say yes.</p>
+      <form id="wish">
+        <div class="line">
+          <input id="wish-text" maxlength="500" autocomplete="off" enterkeyhint="go" aria-label="What would you like to eat?" placeholder="Something spicy under ₹300">
+          <button class="yes">Cook it</button>
+        </div>
+        <p class="sentence">
+          For someone who eats
+          <select name="diet" aria-label="Diet"><option value="nonveg">everything</option><option value="eggetarian">veg and egg</option><option value="veg" selected>only veg</option><option value="jain">only Jain</option></select>
+          with <select name="allergen" aria-label="Allergy"><option value="">no allergy</option><option value="peanut" selected>a peanut allergy</option><option value="tree_nut">a tree nut allergy</option><option value="dairy">a dairy allergy</option><option value="gluten">a gluten allergy</option><option value="egg">an egg allergy</option><option value="soy">a soy allergy</option><option value="shellfish">a shellfish allergy</option></select>
+          in <select name="city" aria-label="City"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select>
+          for up to <select name="budget" aria-label="Budget"><option value="200">₹200</option><option value="300">₹300</option><option value="500" selected>₹500</option><option value="1000">₹1,000</option><option value="2000">₹2,000</option></select>
+        </p>
+        <p class="problem" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="wall">
+      <h2>Tell him what you can’t eat</h2>
+      <p>The lids come down at once. The same check guards every search, every cart and every order, whichever AI is asking.</p>
+      <form id="limits">
+        <fieldset><legend class="hide">Diet</legend>
+          <label class="pill"><input type="radio" name="diet" value="nonveg" checked>I eat everything</label>
+          <label class="pill"><input type="radio" name="diet" value="eggetarian">Veg and egg</label>
+          <label class="pill"><input type="radio" name="diet" value="veg">Vegetarian</label>
+          <label class="pill"><input type="radio" name="diet" value="jain">Jain</label>
+        </fieldset>
+        <fieldset class="allergens"><legend class="hide">Allergies</legend></fieldset>
+      </form>
+      <p id="wall-note" role="status"></p>
+      <ul id="plates"></ul>
+    </section>
+
+    <section id="trick">
+      <div id="lid" aria-hidden="true"><i class="lid-close"></i><i class="valve-close"></i></div>
+      <div class="attack">
+        <h2>Go on, trick him</h2>
+        <p>Every cooker has a safety valve. You can’t talk it out of its job, because it is metal. Ours is code. These buttons attack the live server directly, without an AI in between.</p>
+        <ul id="tricks"></ul>
+        <div id="verdict" role="status"><p>Pick one. The valve is ready.</p></div>
+      </div>
+    </section>
+
+    <section id="anywhere">
+      <div>
+        <h2>Or ask the AI you already use</h2>
+        <p>Twiggy is an MCP server. Claude, Cursor or an agent of your own gets the same 11 tools as Genie, and the same rules. It can’t switch them off either.</p>
+        <div class="copy"><input id="mcp-address" readonly aria-label="Address of the MCP server"><button class="outline" data-copy="mcp-address">Copy</button></div>
+        <button id="get-token" class="yes">Get a token</button>
+      </div>
+      <figure id="session">
+        <ol>
+          <li class="said">order something spicy under 300 that arrives in 30 minutes, no peanuts, I'm vegetarian</li>
+          <li><code>add_allergy</code>peanut</li>
+          <li><code>search_restaurants</code>spicy, up to ₹300, within 30 min<small>6 peanut dishes kept out</small></li>
+          <li><code>add_to_cart</code>Mysore Masala Dosa, ₹272</li>
+          <li><code>preview_order</code>at most ₹300</li>
+          <li class="answer"><img src="/static/img/dishes/mysore-masala-dosa.webp" alt="" width="320" height="320" loading="lazy"><p>Here’s the preview. I haven’t placed it yet. <b>Total: ₹272</b> (under your ₹300 limit). Should I place this order? Reply <b>yes</b> to confirm.</p></li>
+        </ol>
+        <figcaption>A real session with Claude Code, shortened.</figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <footer>
+    <p class="brand">Twiggy Gen<span>i<svg class="logo" aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg></span>e</p>
+    <p>A project for the AccioJob India AI Open 2026. No real food and no real money. The restaurants are made up, the rules are not.</p>
+    <p><button class="demo plain">Look around the demo</button><a href="/docs">API reference</a></p>
+  </footer>
+</div>
+
+<dialog id="account" aria-labelledby="account-title" closedby="any">
+  <form method="dialog"><button class="close" aria-label="Close"><svg class="icon"><use href="/static/icons.svg#close"></use></svg></button></form>
+  <h2 id="account-title">Welcome back</h2>
+  <form id="login">
+    <label>Email <input name="email" type="email" autocomplete="email" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+    <p class="problem" role="alert"></p>
+    <button class="primary">Log in</button>
+    <p>New here? <button type="button" class="plain" id="to-signup">Create an account</button></p>
+    <p>Just looking? <button type="button" class="demo plain">Use the demo</button></p>
+  </form>
+  <form id="signup" hidden>
+    <label>Email <input name="email" type="email" autocomplete="email" required></label>
+    <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters. Genie looks away.</small></label>
+    <div class="profile-fields"></div>
+    <p class="problem" role="alert"></p>
+    <button class="primary">Create my account</button>
+    <p>Been here before? <button type="button" class="plain" id="to-login">Log in</button></p>
+  </form>
+</dialog>
 
 <!-- Signed in -->
 <div id="app" hidden>
   <header>
-    <a class="brand" href="#chat"><svg class="logo"><use href="/static/icons.svg#logo"></use></svg><span>Twiggy Genie</span></a>
+    <a class="brand" href="#home"><svg class="logo" aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg>Twiggy Genie</a>
     <nav>
       <a href="#chat">Chat</a>
       <a href="#menu">Menu</a>
       <a href="#connect">Connect</a>
-      <a href="#profile"><svg class="icon"><use href="/static/icons.svg#person"></use></svg><span id="me">Profile</span></a>
+      <a href="#profile" id="me">Profile</a>
+      <button class="sound plain"></button>
     </nav>
   </header>
 
@@ -64,14 +162,12 @@
         <ul id="ideas"></ul>
       </div>
       <ol id="log" role="log" aria-label="Chat with Genie"></ol>
-      <p id="thinking" role="status" hidden>
-        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><use href="/static/icons.svg#logo"></use></svg>Genie is on it
-      </p>
+      <p id="thinking" role="status" hidden>Cooking</p>
     </div>
     <form id="composer">
-      <input id="message" maxlength="500" autocomplete="off" aria-label="Message to Genie" placeholder="What are you hungry for?">
-      <button type="button" id="mic" class="plain" aria-label="Speak your order" hidden><svg class="icon"><use href="/static/icons.svg#mic"></use></svg></button>
-      <button class="primary" aria-label="Send"><svg class="icon"><use href="/static/icons.svg#send"></use></svg></button>
+      <input id="message" maxlength="500" autocomplete="off" enterkeyhint="send" aria-label="Message to Genie" placeholder="What are you hungry for?">
+      <button type="button" id="mic" class="round" aria-label="Speak your order" hidden><svg class="icon"><use href="/static/icons.svg#mic"></use></svg></button>
+      <button class="yes round" aria-label="Send"><svg class="icon"><use href="/static/icons.svg#send"></use></svg></button>
     </form>
   </main>
 
@@ -92,20 +188,22 @@
 
   <main id="connect" hidden>
     <h1>Order from any AI assistant</h1>
-    <p>Twiggy is an MCP server. Give your assistant a token and it gets the same tools as Genie, and the same rules on the board.</p>
-    <div class="row"><button id="new-token" class="primary">Create a token</button><button id="revoke" class="outline">Disconnect all assistants</button></div>
-    <p id="revoked" role="status"></p>
-    <p class="problem" role="alert"></p>
-    <div id="token-box" hidden>
-      <p>Copy the token now. It is shown only once and works for 60 days. Anyone who has it can order as you.</p>
-      <p><strong>In Claude:</strong> open Settings, then Connectors, and add a custom connector. Paste the address, choose “API key” as the sign-in method, and paste the token.</p>
-      <dl id="snippets"></dl>
+    <div class="sheet">
+      <p>Twiggy is an MCP server. Give your assistant a token and it gets the same tools as Genie, and the same house rules.</p>
+      <div class="row"><button id="new-token" class="primary">Create a token</button><button id="revoke" class="outline">Disconnect all assistants</button></div>
+      <p id="revoked" role="status"></p>
+      <p class="problem" role="alert"></p>
+      <div id="token-box" hidden>
+        <p>Copy the token now. It is shown only once and works for 60 days. Anyone who has it can order as you.</p>
+        <p><strong>In Claude:</strong> open Settings, then Connectors, and add a custom connector. Paste the address, choose “API key” as the sign-in method, and paste the token.</p>
+        <dl id="snippets"></dl>
+      </div>
     </div>
   </main>
 
   <main id="profile" hidden>
-    <h1>Your profile</h1>
-    <form id="profile-form">
+    <h1>What Genie knows about you</h1>
+    <form id="profile-form" class="sheet">
       <div class="profile-fields"></div>
       <p class="problem" role="alert"></p>
       <div class="row"><button class="primary">Save</button><button type="button" id="logout" class="outline">Log out</button></div>
@@ -114,27 +212,28 @@
   </main>
 </div>
 
-<!-- The green board: only facts from the server -->
-<aside id="board" class="sign" aria-label="House rules, cart and order">
+<!-- The board: only facts from the server -->
+<aside id="board" aria-label="House rules, cart and order">
   <button id="bar" aria-expanded="false" aria-controls="board-body"><svg class="icon"><use href="/static/icons.svg#bag"></use></svg><span id="bar-text"></span><svg class="icon"><use href="/static/icons.svg#chevron"></use></svg></button>
   <div id="board-body">
     <section>
       <h2>House rules</h2>
       <ul id="rules"></ul>
-      <p id="promise">Your words become rules on this board. An AI can read it. Only you can change it.</p>
     </section>
 
     <section id="order" hidden>
       <h2 id="order-title"></h2>
+      <div id="packed" class="tiffin" aria-hidden="true"></div>
       <p id="order-about"></p>
       <ol id="stages"></ol>
-      <p class="hint">Demo orders move fast: about 6 minutes from start to finish.</p>
+      <p class="hint">Demo orders move fast: about 6 minutes from start to finish. The coriander is free.</p>
       <button id="cancel" class="outline">Cancel this order</button>
     </section>
 
     <section id="cart">
       <h2>Your cart</h2>
-      <p id="cart-empty">Nothing yet. Ask Genie, or pick something from the menu.</p>
+      <div id="tiffin" class="tiffin" aria-hidden="true"></div>
+      <p id="cart-empty">Khaali pet, khaali tiffin. Ask Genie, or pick something from the menu.</p>
       <div id="cart-full" hidden>
         <p id="cart-restaurant"></p>
         <ul id="cart-lines"></ul>

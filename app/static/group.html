@@ -4,19 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Join the order, Twiggy Genie</title>
-  <meta name="theme-color" content="#d9efe0">
+  <meta name="theme-color" content="#d30f6b">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script src="/static/clock.js"></script>
+  <link rel="preload" href="/static/fonts/modak.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/anek.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script type="module" src="/static/group.js"></script>
 </head>
-<body class="signed-out">
+<body class="guest">
 
-<main id="welcome">
-  <p class="brand"><svg class="logo"><use href="/static/icons.svg#logo"></use></svg>Twiggy Genie</p>
-  <h1 id="title">One moment</h1>
-  <p id="about"></p>
-  <form id="join" hidden>
+<main>
+  <a class="brand" href="/">Twiggy Genie</a>
+  <div id="invite">
+    <img src="/static/img/wave.webp" alt="" width="330" height="439">
+    <div><h1 id="title">One moment</h1><p id="about"></p></div>
+  </div>
+  <form id="join" class="sheet" hidden>
     <label>Your name <input name="name" autocomplete="given-name" maxlength="20" required></label>
     <fieldset><legend>I eat</legend>
       <label class="pill"><input type="radio" name="diet" value="nonveg" checked>Everything</label>
@@ -33,13 +37,13 @@
       <label class="pill"><input type="checkbox" name="allergens" value="egg">Egg</label>
       <label class="pill"><input type="checkbox" name="allergens" value="shellfish">Shellfish</label>
     </fieldset>
-    <button class="primary">Show me the menu</button>
+    <button class="yes">Show me the menu</button>
   </form>
   <p class="problem" id="problem" role="alert"></p>
   <article id="menu-card" hidden><ul id="dishes"></ul></article>
 </main>
 
-<aside id="board" class="sign" aria-label="Your rules and the shared order">
+<aside id="board" aria-label="Your rules and the shared order">
   <div id="board-body">
     <section>
       <h2>House rules</h2>

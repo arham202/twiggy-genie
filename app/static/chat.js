@@ -1,11 +1,15 @@
 // The conversation with Genie: sends a message, then shows the events of the reply as they arrive.
 
-import { $, api, count, h, icon, label, rupees } from "./common.js";
+import { $, api, chillies, count, h, icon, label, picture, rupees, vegMark } from "./common.js";
 import * as board from "./board.js";
+import { freeCoriander, mood, whistle } from "./genie.js";
 
 let busy = false;
 let words = null;         // the paragraph Genie is writing now
+let found = null;         // the pictures of his latest search
+let ending = "idle";      // his mood when the answer is complete
 const steps = new Map();  // tool call id -> its line in the chat
+const spice = new Map();  // dish id -> how hot it is
 
 // ---- sending ----
 
@@ -16,6 +20,8 @@ export async function send(text, spoken = false) {
   board.clearMarks();
   show({ type: "user", text: text.trim() });
   $("thinking").hidden = false;
+  ending = "idle";
+  mood("cooking");
   try {
     const response = await fetch("/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text.trim() }),
@@ -23,13 +29,16 @@ export async function send(text, spoken = false) {
     if (!response.ok) throw new Error("Genie could not read that. Please try again.");
     for await (const event of readEvents(response)) {
       show(event);
+      react(event);
       await updateBoard(event);
     }
   } catch (error) {
+    ending = "sorry";
     show({ type: "error", message: navigator.onLine ? error.message : "You are offline. Please try again when you are connected." });
   }
   $("thinking").hidden = true;
   busy = false;
+  mood(ending, ending === "asking" ? 0 : 6);
   if (spoken) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(lastWords()), { lang: "en-IN" }));
 }
 
@@ -46,6 +55,25 @@ async function* readEvents(response) {
     for (const event of events) yield JSON.parse(event.slice("data: ".length));
   }
 }
+
+/** Genie's mood follows what really happens. Not a part of show(), which also rebuilds old chats after a reload. */
+function react({ type, name, status, result, arguments: sent }) {
+  $("thinking").hidden = type === "text";
+  if (type === "text") return mood(ending);
+  if (type === "error") ending = "sorry";
+  if (type === "question") ending = "asking";
+  if (type !== "tool" || status === "running") return;
+  whistle();
+  ending = status === "refused" ? "refusing" : name === "preview_order" ? "asking" : name === "place_order" ? "happy"
+    : name === "add_to_cart" && spice.get(sent.dish_id) >= 4 ? "hot" : ending;
+  if (status === "refused") mood("refusing");
+  if (name === "preview_order" && status === "done") knock("Genie needs your yes");
+  if (name === "place_order" && status === "done") freeCoriander();
+}
+
+const TITLE = document.title;
+/** A hidden tab says in its title that something happened. */
+const knock = (text) => { if (document.hidden) document.title = text; };
 
 // ---- showing ----
 
@@ -65,7 +93,7 @@ export function show(event) {
     return;
   }
   words = null;
-  if (event.type === "user") add(h("li", { class: "user" }, event.text));
+  if (event.type === "user") { add(h("li", { class: "user" }, event.text)); found = null; }
   if (event.type === "tool") showStep(event);
   if (event.type === "question") {
     add(h("li", { class: "question" }, h("p", {}, event.question),
@@ -79,7 +107,7 @@ export function show(event) {
 const lastWords = () => [...$("log").querySelectorAll(".genie, .question p")].at(-1)?.textContent ?? "";
 
 /** A question or preview can only be answered while it is the latest one. */
-export const closeOldButtons = () => $("log").querySelectorAll("button").forEach((button) => (button.disabled = true));
+export const closeOldButtons = () => $("log").querySelectorAll("button:not(.add)").forEach((button) => (button.disabled = true));
 
 // ---- what Genie did ----
 
@@ -119,6 +147,28 @@ function showStep({ id, name, arguments: sent, status, result, ms }) {
   if (steps.has(id)) steps.get(id).replaceWith(line); else add(line);
   steps.set(id, line);
   if (status === "done" && name === "preview_order") add(previewCard(result));
+  if (status === "done" && name === "search_restaurants") showFound(result.restaurants);
+}
+
+/** The best dishes of a search as pictures, so you can also pick one yourself. A second search replaces the first. */
+function showFound(restaurants) {
+  const dishes = restaurants.flatMap((place) => place.matching_dishes.map((dish, rank) => ({ ...dish, rank, place: place.name })));
+  dishes.forEach((dish) => spice.set(dish.dish_id, dish.spice_level));
+  found?.remove();
+  found = null;
+  const best = dishes.sort((a, b) => a.rank - b.rank).slice(0, 8);  // the first choice of every restaurant, then the second
+  if (best.length) found = add(h("li", {}, h("ul", { class: "found", tabindex: "0", "aria-label": "Dishes that fit" }, best.map((dish) => h("li", {},
+    picture(dish.name),
+    h("strong", {}, vegMark(dish.veg_type), dish.name),
+    chillies(dish.spice_level) || "",
+    h("p", {}, h("b", {}, rupees(dish.price)), `${dish.eta_minutes} min`),
+    h("button", { class: "add", "aria-label": `Add ${dish.name} from ${dish.place}`, onclick: () => pick(dish) }, "Add"))))));
+}
+
+async function pick(dish) {
+  await board.addDish(dish.dish_id);
+  whistle();
+  mood(dish.spice_level >= 4 ? "hot" : "happy", 3);
 }
 
 /** "CODE: what happened. Ask the user..." The last part is meant for the AI, so people do not see it here. */
@@ -127,7 +177,7 @@ const refusal = (result) => result.startsWith("NOT_ALLOWED") ? "Stopped: no orde
 
 function previewCard(preview) {
   const expired = new Date(preview.expires_at) < new Date();
-  return h("li", { class: "sign preview" },
+  return h("li", { class: "preview" },
     h("h3", {}, "Ready to order?"),
     h("ul", {}, preview.items.map((item) => h("li", {}, h("span", {}, amount(item.quantity, item.name)), h("span", { class: "price" }, rupees(item.line_total))))),
     h("p", { class: "sum" }, h("strong", {}, rupees(preview.total)), ` from ${preview.restaurant}, about ${preview.eta_minutes} min`),
@@ -139,7 +189,7 @@ function previewCard(preview) {
         h("button", { class: "outline", onclick: () => $("message").focus() }, "Change it")));
 }
 
-/** Keep the green board in step with what the tools just did. */
+/** Keep the board in step with what the tools just did. */
 async function updateBoard({ type, name, status, result, arguments: sent }) {
   if (type !== "tool" || status === "running") return;
   if (status === "refused") {
@@ -152,7 +202,7 @@ async function updateBoard({ type, name, status, result, arguments: sent }) {
   if (name === "search_restaurants") Object.entries(result.left_out).forEach(([rule, n]) => board.markRule(rule, `${count(n, "dish")} kept out`));
   if (["add_to_cart", "update_cart_item", "view_cart", "preview_order"].includes(name)) board.showCart(result);
   if (name === "preview_order") {
-    board.markRule("yes", "waiting for you");
+    board.markRule("yes", "your turn");
     if (sent.max_total) board.markRule("budget", `${rupees(sent.max_total)} this time`);
     if (result.ask_reasons.length) board.markRule("budget", "will ask you");
   }
@@ -172,8 +222,13 @@ const NEWS = {
 
 export function startChat() {
   document.addEventListener("order", ({ detail: order }) => {
-    if (NEWS[order.status]) add(h("li", { class: "news" }, icon("bell"), `${order.restaurant} ${NEWS[order.status]}.`));
+    if (!NEWS[order.status]) return;
+    add(h("li", { class: "news" }, icon("bell"), `${order.restaurant} ${NEWS[order.status]}.`));
+    if (order.status === "DELIVERED") { whistle(); mood("happy", 5); }
+    knock(`${order.restaurant} ${NEWS[order.status]}`);
   });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = TITLE; });
+  $("message").oninput = () => busy || mood("listening", 2);
   $("composer").onsubmit = (event) => {
     event.preventDefault();
     if (busy) return;

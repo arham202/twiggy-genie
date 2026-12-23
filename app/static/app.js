@@ -1,15 +1,102 @@
 // Starts the page: who is logged in, the forms, and which view is open.
 
-import { $, api, h, label } from "./common.js";
+import { $, api, h, icon, label } from "./common.js";
 import { openBoard, refreshCart, resumeOrder, showRules, showShare, startBoard } from "./board.js";
 import { closeOldButtons, send, show, startChat } from "./chat.js";
+import { mood, startGenie } from "./genie.js";
+import { ALLERGENS, openLanding, startLanding } from "./landing.js";
 import { search, startMenu } from "./menu.js";
+import { soundIsOn, switchSound } from "./sound.js";
 
-const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
+const page = document.documentElement;
+const VIEWS = ["chat", "menu", "connect", "profile"];
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
+let me = null;
 
-// ---- profile form, used for sign-up and for the profile page ----
+// ---- which page: the front page, or the app ----
 
+/** What the address asks for: the name of a view, or nothing for the front page. The app needs a login. */
+const wanted = () => {
+  const name = location.hash.slice(1) || "chat";
+  return me && VIEWS.includes(name) ? name : null;
+};
+
+function openView() {
+  const view = wanted();
+  document.body.className = view ? "inside" : "front";
+  document.body.dataset.view = view ?? "";
+  $("welcome").hidden = !!view;
+  $("app").hidden = !view;
+  openBoard(false);
+  if (!view) {
+    openLanding(me);
+    ($(location.hash.slice(1)) ?? document.body).scrollIntoView({ behavior: "instant" });
+    if (!me && VIEWS.includes(location.hash.slice(1)) && !$("account").open) $("account").showModal();
+    return;
+  }
+  for (const main of $("app").querySelectorAll("main")) main.hidden = main.id !== view;
+  for (const link of $("app").querySelectorAll("nav a")) link.ariaCurrent = link.hash === `#${view}` ? "page" : null;
+  if (view === "menu") search();
+  if (view === "chat") $("scroll").scrollTop = $("scroll").scrollHeight;
+}
+
+/** Between the front page and the app everything moves at once: the cooker flies to its place, and the wish becomes the first message. */
+async function turn(change) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  await document.startViewTransition(change).updateCallbackDone;
+}
+
+window.onhashchange = () => (!wanted() === $("app").hidden ? openView() : turn(openView));
+
+// ---- logged in ----
+
+/** Open the app for someone who just logged in or made a wish. */
+async function enter(user, wish) {
+  const old = await api("GET", "/chat");
+  if (wish || !VIEWS.includes(location.hash.slice(1))) history.pushState(null, "", "#chat");
+  await turn(() => {
+    $("account").close();
+    settle(user, old);
+    openView();
+    if (wish) send(wish); else mood("hello", 3);
+  });
+}
+
+/** Fill the app with what belongs to this person. */
+async function settle(user, old) {
+  me = user;
+  localStorage.setItem("returning", "yes");
+  showMe();
+  $("log").replaceChildren();
+  for (const event of old) {
+    if (event.type === "user") closeOldButtons();
+    show(event);
+  }
+  await Promise.all([refreshCart(), resumeOrder()]);
+  showShare(me.share_code);
+}
+
+function showMe() {
+  $("me").textContent = me.name;
+  showRules(me);
+  fillProfile($("profile-form"), me);
+  const [greeting, idea] = moment(+page.dataset.hour);
+  $("greeting").textContent = greeting.replace("you", me.name);
+  const treat = me.allergens.includes("peanut") ? "Something with peanuts" : "A dessert under ₹200";
+  $("ideas").replaceChildren(...[idea, "My usual, please", "Kuch halka sa khana hai, 300 ke andar", treat]
+    .map((text) => h("li", {}, h("button", { onclick: () => send(text) }, text))));
+}
+
+/** What to say at this hour in India, and what people eat then. */
+const moment = (hour) => hour < 5 ? ["Still awake, you?", "A late-night snack under ₹150"]
+  : hour < 11 ? ["Good morning, you", "A light breakfast under ₹200"]
+  : hour < 16 ? ["Lunch time, you?", "Lunch in 30 minutes, not too spicy"]
+  : hour < 19 ? ["Snack time, you?", "An evening snack under ₹150"]
+  : ["Dinner time, you?", "Something spicy for dinner under ₹300"];
+
+// ---- forms ----
+
+/** The same fields for a new account and for the profile page. */
 function fillProfile(form, profile) {
   form.querySelector(".profile-fields").replaceChildren($("profile-fields").content.cloneNode(true));
   // Allergies told to Genie in the chat, such as "fish", are listed next to the usual ones.
@@ -36,60 +123,29 @@ function onSubmit(form, action) {
   };
 }
 
-// ---- signed out ----
-
-function welcome() {
-  document.body.className = "signed-out";
-  $("app").hidden = true;
-  $("welcome").hidden = false;
-  const example = { diet: "veg", allergens: ["peanut"], budget: 300 };  // what the sentence on the page says
-  showRules(example);
+function startAccount() {
+  const swap = (isNew) => {
+    $("login").hidden = isNew;
+    $("signup").hidden = !isNew;
+    $("account-title").textContent = isNew ? "Nice to meet you" : "Welcome back";
+  };
+  $("open-account").onclick = () => me ? (location.hash = "#chat") : $("account").showModal();
+  $("to-signup").onclick = () => swap(true);
+  $("to-login").onclick = () => swap(false);
   fillProfile($("signup"), { allergens: [] });
-  // While someone fills in the form, the board shows the rules they will get.
-  $("signup").oninput = () => showRules(readProfile($("signup")));
-  $("signup-box").ontoggle = () => showRules($("signup-box").open ? readProfile($("signup")) : example);
-}
-
-// ---- signed in ----
-
-async function enter(me) {
-  document.body.className = "signed-in";
-  $("welcome").hidden = true;
-  $("app").hidden = false;
-  showMe(me);
-  for (const event of await api("GET", "/chat")) {
-    if (event.type === "user") closeOldButtons();
-    show(event);
-  }
-  openView();
-  await Promise.all([refreshCart(), resumeOrder()]);
-  showShare(me.share_code);
-}
-
-function showMe(me) {
-  $("me").textContent = me.name;
-  showRules(me);
-  fillProfile($("profile-form"), me);
-  $("greeting").textContent = `What would you like to eat, ${me.name}?`;
-  $("ideas").replaceChildren(...ideas(me).map((idea) => h("li", {}, h("button", { onclick: () => send(idea) }, idea))));
-}
-
-/** A few things to try, to suit the time of day and the person. */
-function ideas(me) {
-  const hour = new Date().getHours();
-  const now = hour < 5 || hour > 21 ? "A late-night snack under ₹150" : hour < 11 ? "A light breakfast under ₹200"
-    : hour < 16 ? "Lunch in 30 minutes, not too spicy" : hour < 19 ? "An evening snack under ₹150" : "Something spicy for dinner under ₹300";
-  const treat = me.allergens.includes("peanut") ? "Something with peanuts" : "A dessert under ₹200";
-  return [now, "My usual, please", "Kuch halka sa khana hai, 300 ke andar", treat];
-}
-
-function openView() {
-  const view = ["menu", "connect", "profile"].find((name) => location.hash === `#${name}`) ?? "chat";
-  for (const main of $("app").querySelectorAll("main")) main.hidden = main.id !== view;
-  for (const link of $("app").querySelectorAll("nav a")) link.ariaCurrent = link.hash === `#${view}` ? "page" : null;
-  openBoard(false);
-  if (view === "menu") search();
-  if (view === "chat") $("scroll").scrollTop = $("scroll").scrollHeight;
+  onSubmit($("login"), async (form) => enter(await api("POST", "/login", Object.fromEntries(new FormData(form)))));
+  onSubmit($("signup"), async (form) => enter(await api("POST", "/signup", readProfile(form))));
+  onSubmit($("profile-form"), async (form) => {
+    me = await api("PUT", "/me", readProfile(form));
+    showMe();
+    $("saved").textContent = "Saved. The house rules are up to date.";
+    await refreshCart();
+  });
+  $("logout").onclick = async () => {
+    await api("POST", "/logout");
+    localStorage.removeItem("returning");
+    location.href = "/";
+  };
 }
 
 // ---- connecting other assistants ----
@@ -117,35 +173,18 @@ async function newToken() {
     [h("dt", {}, name, h("button", { class: "outline", "data-copy": `snippet-${i}` }, "Copy")), h("dd", {}, h("pre", { id: `snippet-${i}` }, text))]));
 }
 
-// ---- start ----
+function startConnect() {
+  $("new-token").onclick = () => newToken().catch((error) => ($("connect").querySelector(".problem").textContent = error.message));
+  $("revoke").onclick = async () => {
+    await api("DELETE", "/me/mcp-token");
+    $("token-box").hidden = true;
+    $("revoked").textContent = "Done. All tokens are switched off, and other devices are logged out.";
+  };
+}
 
-startBoard();
-startChat();
-startMenu();
-window.onhashchange = openView;
+// ---- small things that are the same everywhere ----
 
-$("demo").onclick = async () => {
-  $("demo").disabled = true;
-  try { await enter(await api("POST", "/demo")); } catch (error) { $("demo-problem").textContent = error.message; }
-  $("demo").disabled = false;
-};
-onSubmit($("login"), async (form) => enter(await api("POST", "/login", Object.fromEntries(new FormData(form)))));
-onSubmit($("signup"), async (form) => enter(await api("POST", "/signup", readProfile(form))));
-onSubmit($("profile-form"), async (form) => {
-  showMe(await api("PUT", "/me", readProfile(form)));
-  $("saved").textContent = "Saved. The board is up to date.";
-  await refreshCart();
-});
-$("logout").onclick = async () => { await api("POST", "/logout"); location.href = "/"; };
-$("new-token").onclick = () => newToken().catch((error) => ($("connect").querySelector(".problem").textContent = error.message));
-
-$("revoke").onclick = async () => {
-  await api("DELETE", "/me/mcp-token");
-  $("token-box").hidden = true;
-  $("revoked").textContent = "Done. All tokens are switched off, and other devices are logged out.";
-};
-
-// Any button with data-copy="id" copies the text of that element.
+/** Any button with data-copy="id" copies the text of that element. */
 document.onclick = async ({ target }) => {
   const source = target.dataset?.copy && $(target.dataset.copy);
   if (!source) return;
@@ -154,5 +193,32 @@ document.onclick = async ({ target }) => {
   setTimeout(() => (target.textContent = "Copy"), 1500);
 };
 
-const me = await api("GET", "/me").catch(() => null);
-if (me) await enter(me); else welcome();
+function startSound() {
+  const buttons = document.querySelectorAll(".sound");
+  const paint = () => buttons.forEach((button) => {
+    button.replaceChildren(icon(soundIsOn() ? "sound" : "mute"));
+    button.ariaPressed = soundIsOn();
+    button.ariaLabel = button.title = "Sound of the whistle";
+  });
+  buttons.forEach((button) => (button.onclick = () => { switchSound(); paint(); }));
+  paint();
+}
+
+// ---- start ----
+
+startGenie();
+startLanding(enter);
+startAccount();
+startBoard();
+startChat();
+startMenu();
+startConnect();
+startSound();
+console.log("%cYou looked under the lid.", "font: 700 22px system-ui; color: #d30f6b", "\nThe house rules are not in here. They live on the server, in app/guard.py, where nobody can talk them out of it.");
+
+if (page.classList.contains("returning")) {
+  const [user, old] = await Promise.all([api("GET", "/me"), api("GET", "/chat")]).catch(() => []);
+  if (user) settle(user, old); else localStorage.removeItem("returning");
+  page.classList.remove("returning");
+}
+openView();

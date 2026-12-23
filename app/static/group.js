@@ -1,7 +1,7 @@
 // The page a friend opens from a shared link: join, then add dishes to the host's cart.
 // The friend's own diet and allergies are checked by the server, just like the host's.
 
-import { $, api, dishRow, h, rupees, stepper, vegMark } from "./common.js";
+import { $, api, dishRow, h, picture, rupees, stepper, vegMark } from "./common.js";
 import { showRules } from "./board.js";
 
 const link = `/group/${location.pathname.split("/").at(-1)}`;
@@ -62,8 +62,8 @@ const setQuantity = async (dish, quantity) => {
 function showTable(cart) {
   if (showing === JSON.stringify(cart)) return;  // nothing changed, so keep the page and its focus as they are
   showing = JSON.stringify(cart);
-  $("cart-lines").replaceChildren(...cart.items.map((item) => h("li", {}, vegMark(item.veg_type),
-    h("span", { class: "name" }, item.name, h("small", {}, item.for_person === me.name ? "you" : item.for_person ?? host)),
+  $("cart-lines").replaceChildren(...cart.items.map((item) => h("li", {}, picture(item.name),
+    h("span", { class: "name" }, vegMark(item.veg_type), item.name, h("small", {}, item.for_person === me.name ? "you" : item.for_person ?? host)),
     h("span", { class: "times" }, `× ${item.quantity}`), h("span", { class: "price" }, rupees(item.line_total)))));
   $("cart-total").textContent = rupees(cart.total);
   $("cart-eta").textContent = `about ${cart.eta_minutes} min`;
