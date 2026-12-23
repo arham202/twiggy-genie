@@ -338,9 +338,9 @@ async def preview_order(user: dict, max_total: int | None = None) -> Preview:
         budget = min([limit for limit in (max_total, user["budget"]) if limit], default=None)
         reasons = []
         if cart["total"] > ASK_ABOVE:
-            reasons.append(f"The total is ₹{cart['total']}, which is above ₹{ASK_ABOVE}.")
+            reasons.append(f"The total is ₹{cart['total']:,}, which is above ₹{ASK_ABOVE:,}.")
         if budget and cart["total"] > budget:
-            reasons.append(f"The total is ₹{cart['total']}, which is ₹{cart['total'] - budget} over the limit of ₹{budget}.")
+            reasons.append(f"The total is ₹{cart['total']:,}, which is ₹{cart['total'] - budget:,} over the limit of ₹{budget:,}.")
         saved = await (await conn.execute(
             """insert into confirmations (id, user_id, cart_hash, total, ask_reasons, expires_at)
                values (%s, %s, %s, %s, %s, now() + make_interval(mins => %s)) returning id, expires_at""",

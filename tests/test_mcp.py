@@ -163,7 +163,7 @@ async def test_two_calls_at_once_make_one_order(shopper):
 
 # ---- budget traps ----
 
-@pytest.mark.parametrize("budget, quantity, reason", [(None, 6, "above ₹2000"), (500, 2, "over the limit of ₹500")])
+@pytest.mark.parametrize("budget, quantity, reason", [(None, 6, "above ₹2,000"), (500, 2, "over the limit of ₹500")])
 async def test_expensive_orders_ask_the_user_again(shopper, budget, quantity, reason):
     user = await shopper(budget=budget)
     total = 343 * quantity
