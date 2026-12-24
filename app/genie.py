@@ -327,13 +327,14 @@ async def save_history(user: dict, messages: list[dict]) -> None:
             await conn.execute("insert into messages (user_id, message) values (%s, %s)", (user["id"], Jsonb(message)))
 
 
-async def _check_daily_limit(user: dict) -> None:
+async def _count_message(user: dict) -> None:
+    """Refuse the message if this user has reached today's limit, or else count it."""
     async with pool.connection() as conn:
         row = await (await conn.execute(
-            "select count(*) as n from messages where user_id = %s and message->>'role' = 'user' and created_at > now() - interval '1 day'",
-            (user["id"],))).fetchone()
-    if row["n"] >= MESSAGES_PER_DAY:
-        raise Refusal("DAILY_LIMIT", "You have reached today's chat limit. You can still browse and order from the menu.")
+            "select count(*) as n from sent_messages where user_id = %s and sent_at > now() - interval '1 day'", (user["id"],))).fetchone()
+        if row["n"] >= MESSAGES_PER_DAY:
+            raise Refusal("DAILY_LIMIT", "You have reached today's chat limit. You can still browse and order from the menu.")
+        await conn.execute("insert into sent_messages (user_id) values (%s)", (user["id"],))
 
 
 # ---- one turn of the conversation ----
@@ -341,7 +342,7 @@ async def _check_daily_limit(user: dict) -> None:
 async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     """One message from the user in, a stream of events for the browser out."""
     started = time.monotonic()
-    await _check_daily_limit(user)
+    await _count_message(user)
     await save_history(user, [{"role": "user", "content": text}])
     messages = await load_history(user)
     system = {"role": "system", "content": STYLE.format(

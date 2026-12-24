@@ -237,6 +237,20 @@ async def test_a_stubborn_model_gets_its_question(talk):
     assert events[-2]["type"] == "question" and script.replies == ["never reached"]
 
 
+async def test_a_new_chat_forgets_the_words_but_not_the_daily_limit(web, talk, monkeypatch):
+    """Found by reading the code: the limit counted the saved chat, so deleting the chat gave everyone 60 more messages."""
+    monkeypatch.setattr(genie, "MESSAGES_PER_DAY", 2)
+    await talk("hello", Script("Hi!"))
+    await web.delete("/api/chat", headers=talk.session)
+    assert (await web.get("/api/chat", headers=talk.session)).json() == []
+    script = Script("Hi again!")
+    await talk("hello", script)
+    assert script.seen == ["system", "user"]  # the AI does not see the old chat either
+    await web.delete("/api/chat", headers=talk.session)
+    events = await talk("hello", Script("never reached"))
+    assert [event["type"] for event in events] == ["error"] and "today's chat limit" in events[0]["message"]
+
+
 async def test_genie_knows_what_is_blocked_and_why(talk, shopper):
     """Found in an eval run: "Chinese is not available for you", without the reason, which was soy."""
     talk.session["Authorization"] = f"Bearer {(await shopper(diet='veg', allergens=['soy'], city='Pune')).token}"

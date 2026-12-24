@@ -117,6 +117,7 @@ erDiagram
     orders ||--|{ order_items : contains
     users ||--o{ search_limits : "searched under"
     users ||--o{ messages : "chat with Genie"
+    users ||--o{ sent_messages : "counted for the daily limit"
     users |o--o{ users : "guest of a group order"
 ```
 
@@ -154,7 +155,7 @@ erDiagram
 - **The server cannot see the person behind an assistant.** It makes sure the assistant is told to ask, and that the amount it repeats is exact, but not that a person was really asked. In my last test a plain assistant did order once right after the preview. In Twiggy's own chat code checks the click or the typed "yes", so it cannot happen there.
 - An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when I asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
 - Each of the two free Gemini models answers 500 requests a day, and one order needs about 4 or 5. After roughly 200 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limit of 100 requests a day and 8,000 tokens a minute, which is about one order a minute. The last backup is Kilo: 200 requests an hour for each IP address, which a host like Vercel may share between many apps. Two of its three models come from NVIDIA, which logs what they are sent. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
-- Each account may send Genie 60 messages a day, to protect the free AI quota. New accounts are free, so this slows abuse down but does not stop it.
+- Each account may send Genie 60 messages a day, to protect the free AI quota. A new chat deletes the old one, but not this count. New accounts are free, so this slows abuse down but does not stop it.
 - The free plans of the hosts have monthly limits too: 4 hours of CPU time on Vercel, 100 compute hours on Neon. So nothing runs in the background, and a page in a hidden tab stops asking for news about a group order.
 - Orders and payments are simulated.
 

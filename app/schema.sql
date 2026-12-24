@@ -104,6 +104,13 @@ create table if not exists search_limits (
 );
 create index if not exists search_limits_by_user on search_limits (user_id, created_at);
 
+-- When each user wrote to Genie, for the daily limit. Kept apart from the chat, so a new chat does not reset the limit.
+create table if not exists sent_messages (
+    user_id uuid not null references users on delete cascade,
+    sent_at timestamptz not null default now()
+);
+create index if not exists sent_messages_by_user on sent_messages (user_id, sent_at);
+
 -- Chat history for Genie, one JSON message per row.
 create table if not exists messages (
     id         bigint generated always as identity primary key,

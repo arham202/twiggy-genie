@@ -14,11 +14,23 @@ const spice = new Map();  // dish id -> how hot it is
 
 // ---- sending ----
 
+/** Delete the conversation and start again. The cart, the orders and the allergies stay. */
+export async function newChat() {
+  await api("DELETE", "/chat");
+  $("log").replaceChildren();
+  $("chat-empty").hidden = false;
+}
+
+/** While Genie talks there is no new chat: the rest of his answer would end up in it. */
+function setBusy(now) {
+  busy = $("new-chat").disabled = $("forget").disabled = now;
+}
+
 export async function send(text, spoken = false) {
   if (!text.trim()) return;
   closeOldButtons();
   if (busy) return void (early = text);
-  busy = true;
+  setBusy(true);
   board.clearMarks();
   show({ type: "user", text: text.trim() });
   if (matchMedia("(hover: hover)").matches) $("message").focus();  // to type on. Not on a phone, where the keyboard would cover the chat
@@ -44,7 +56,7 @@ export async function send(text, spoken = false) {
   }
   patience.forEach(clearTimeout);
   $("thinking").hidden = true;
-  busy = false;
+  setBusy(false);
   mood(ending, ending === "asking" ? 0 : 6);
   if (early) {
     const answer = early;

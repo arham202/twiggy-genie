@@ -2,7 +2,7 @@
 
 import { $, api, h, icon, label } from "./common.js";
 import { openBoard, refreshCart, resumeOrder, showRules, showShare, startBoard } from "./board.js";
-import { closeOldButtons, send, show, startChat } from "./chat.js";
+import { closeOldButtons, newChat, send, show, startChat } from "./chat.js";
 import { comeOut, mood, startGenie } from "./genie.js";
 import { ALLERGENS, openLanding, startLanding } from "./landing.js";
 import { search, startMenu } from "./menu.js";
@@ -143,10 +143,13 @@ function startAccount() {
     $("saved").textContent = "Saved. The house rules are up to date.";
     await refreshCart();
   });
+  $("new-chat").onclick = async () => {
+    await newChat();
+    mood("hello", 3);
+    if (matchMedia("(hover: hover)").matches) $("message").focus();
+  };
   $("forget").onclick = async () => {
-    await api("DELETE", "/chat");
-    $("log").replaceChildren();
-    $("chat-empty").hidden = false;
+    await newChat();
     $("saved").textContent = "Done. Genie has forgotten the chat, but not your allergies.";
   };
   $("logout").onclick = async () => {

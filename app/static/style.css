@@ -220,8 +220,11 @@ dialog h2 { font: 400 2.25rem/1 var(--big); color: var(--ground); margin: 1rem 0
 
 /* ---- the talk ---- */
 
-#chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden !important }
-#scroll { overflow-y: auto; padding: .5rem 1.25rem 1rem; scrollbar-width: thin; scrollbar-color: #fff6 transparent }
+#chat { display: flex; flex-direction: column; overflow: hidden !important }
+#new-chat { align-self: end; flex: none; min-height: 2.75rem; margin-right: 1.25rem; padding: 0 1rem; display: flex; align-items: center; gap: .5rem; font-weight: 700; border-radius: 1rem }
+#new-chat:hover:enabled { background: #fff2 }
+#chat:has(#chat-empty:not([hidden])) #new-chat { display: none } /* it is a new chat already */
+#scroll { flex: 1; min-height: 0; overflow-y: auto; padding: .5rem 1.25rem 1rem; scrollbar-width: thin; scrollbar-color: #fff6 transparent }
 #scroll > * { max-width: 42rem; margin-inline: auto }
 #chat-empty { padding-top: 13vh; display: grid; gap: 1.75rem }
 #greeting { font: 400 clamp(2.5rem, 4.6vw, 4.25rem)/.95 var(--big) }
