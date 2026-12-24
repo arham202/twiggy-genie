@@ -27,11 +27,12 @@ from .mcp_server import INSTRUCTIONS, PUBLIC_URL
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GROQ = "https://api.groq.com/openai/v1"
+KILO = "https://api.kilo.ai/api/gateway"  # needs no account: its key is the word "anonymous"
 
 # Models with a free tier, tried in order. If one is busy, down or out of quota, the next one answers.
 # The prices are the paid list prices, in dollars per million tokens in and out: we pay nothing, but
 # the evals report what the same traffic would cost. Gemma writes its private thoughts into the chat unless
-# its thinking is switched off, which also makes it five times faster.
+# its thinking is switched off, which also makes it five times faster. The two from NVIDIA are too slow with it.
 MODELS = [
     (GEMINI, "GEMINI_API_KEY", "gemini-3.5-flash-lite", 0.30, 2.50, {}),
     (GEMINI, "GEMINI_API_KEY", "gemini-3.1-flash-lite", 0.25, 1.50, {}),
@@ -39,6 +40,9 @@ MODELS = [
     (GROQ, "GROQ_API_KEY", "openai/gpt-oss-120b", 0.33, 0.71, {}),
     (GROQ, "GROQ_API_KEY", "qwen/qwen3.8-27b", 0.80, 4.00, {}),
     (GROQ, "GROQ_API_KEY", "openai/gpt-oss-20b", 0.17, 0.36, {}),
+    (KILO, "KILO_API_KEY", "upstage/solar-mini-4-5-free", 0, 0, {}),
+    (KILO, "KILO_API_KEY", "nvidia/nemotron-3.5-super-vl:free", 0, 0, {"reasoning_effort": "none"}),
+    (KILO, "KILO_API_KEY", "nvidia/nemotron-3.5-lightning:free", 0, 0, {"reasoning_effort": "none"}),
 ]
 INDIA = timezone(timedelta(hours=5, minutes=30))  # India has no summer time, so this is always right
 PATIENCE = 30          # seconds to wait for a free model before telling the user that the AI is busy

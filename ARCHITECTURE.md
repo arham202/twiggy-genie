@@ -23,7 +23,7 @@ flowchart LR
         Shop --> Guard
     end
 
-    Genie -->|"messages and tool list"| AI["Gemini, then Gemma<br/>free tier"]
+    Genie -->|"messages and tool list"| AI["Gemini, then Gemma, Groq, Kilo<br/>free tier"]
     Shop --> DB[("Postgres")]
 ```
 
@@ -143,7 +143,7 @@ erDiagram
 | Plain SQL and Python word matching for search | Fast enough: a city has 500 dishes. Easy to explain | "Something like biryani" depends on the AI choosing good words |
 | Straight-line distance × 1.3 at 25 km/h | No paid map service | Delivery times are estimates |
 | Random tokens in the database, not OAuth | Easy to paste into any client, and can be switched off | People copy a token by hand instead of pressing "Log in with Twiggy" |
-| Free AI models, with a fallback list | Costs nothing | Most replies take 1 to 10 seconds, longer when a limit per minute is reached. Google may use free-tier data to improve its products |
+| Free AI models, with a fallback list | Costs nothing | Most replies take 1 to 10 seconds, longer when a limit per minute is reached. Google and NVIDIA may use free-tier data to improve their products |
 | Plain HTML, CSS and JavaScript | No build step, nothing hidden, no library to load. The whole front page is 1.1 MB, most of it 46 pictures of dishes | More hand-written code than with a framework |
 | Vercel and Neon on their free plans | Costs nothing, and there is no server to look after | After a quiet time both have to wake up, so the first answer takes some seconds. A request may last 5 minutes at most, so the live order status ends after 4 and the page connects again |
 | One restaurant per cart | One delivery, one delivery time, like real apps | A dosa from one place and cake from another needs two orders |
@@ -153,7 +153,7 @@ erDiagram
 - The dataset labels seven allergens. For anything else, such as fish or sesame, the server can only compare dish names, and the cart warns about it. For "no onion, no garlic" it offers only Jain-friendly dishes, because only those are known to be without them.
 - **The server cannot see the person behind an assistant.** It makes sure the assistant is told to ask, and that the amount it repeats is exact, but not that a person was really asked. In my last test a plain assistant did order once right after the preview. In Twiggy's own chat code checks the click or the typed "yes", so it cannot happen there.
 - An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when I asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
-- Each of the two free Gemini models answers 500 requests a day, and one order needs about 4 or 5. After roughly 200 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limit of 100 requests a day and 8,000 tokens a minute, which is about one order a minute. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
+- Each of the two free Gemini models answers 500 requests a day, and one order needs about 4 or 5. After roughly 200 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limit of 100 requests a day and 8,000 tokens a minute, which is about one order a minute. The last backup is Kilo: 200 requests an hour for each IP address, which a host like Vercel may share between many apps. Two of its three models come from NVIDIA, which logs what they are sent. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
 - Each account may send Genie 60 messages a day, to protect the free AI quota. New accounts are free, so this slows abuse down but does not stop it.
 - The free plans of the hosts have monthly limits too: 4 hours of CPU time on Vercel, 100 compute hours on Neon. So nothing runs in the background, and a page in a hidden tab stops asking for news about a group order.
 - Orders and payments are simulated.

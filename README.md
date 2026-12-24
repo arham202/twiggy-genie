@@ -52,7 +52,7 @@ docker compose exec app python evals/run_evals.py   # 40 real conversations, 10 
 One [Vercel](https://vercel.com) project runs the whole app, and [Neon](https://neon.com) holds the database. Both have a free plan.
 
 1. **Database:** create a Neon project in the region **Singapore** and copy its pooled connection string (the host name contains `-pooler`).
-2. **App:** import this repository in Vercel. Before you press Deploy, add two environment variables: `DATABASE_URL` with that connection string, and `GEMINI_API_KEY`. A third one is optional: with a [free Groq key](https://console.groq.com/keys) as `GROQ_API_KEY`, three models at Groq take over when none of the Gemini and Gemma models can answer.
+2. **App:** import this repository in Vercel. Before you press Deploy, add two environment variables: `DATABASE_URL` with that connection string, and `GEMINI_API_KEY`. A third one is optional: with a [free Groq key](https://console.groq.com/keys) as `GROQ_API_KEY`, three models at Groq take over when none of the Gemini and Gemma models can answer. `KILO_API_KEY` with the value `anonymous` adds three more at [Kilo](https://kilo.ai/docs/gateway/authentication) as the last backup, without an account.
 3. Open the site. The first start creates the tables, loads the dataset and makes the test logins.
 
 From then on, every push to `main` goes live. `vercel.json` puts the app in Singapore, next to the database: every tool call makes several queries, and from Vercel's default region in the USA each of them would cross an ocean. Any other host works too: run the `Dockerfile` and set `PUBLIC_URL` to the address of the site.
