@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from openai import APIError, AsyncOpenAI, InternalServerError
+from openai import APIError, APIStatusError, AsyncOpenAI, InternalServerError
 from psycopg.types.json import Jsonb
 
 from .commerce import cuisines_for
@@ -187,9 +187,11 @@ free_at: dict[str, float] = {}  # model -> when to ask it again after an error
 
 
 def _pause(error: APIError) -> int:
-    """How many seconds to leave a model alone. When a quota is used up, Google says how long: seconds for the limit
-    per minute, hours for the limit per day. A busy server gets another try soon, a silent one costs 10 seconds each time."""
-    told = re.search(r"retryDelay': '(\d+)", str(error.body))
+    """How many seconds to leave a model alone. When a quota is used up, the provider says how long: seconds for the limit
+    per minute, hours for the limit per day. Google says it in the body, Groq in the "retry-after" header.
+    A busy server gets another try soon, a silent one costs 10 seconds each time."""
+    headers = error.response.headers if isinstance(error, APIStatusError) else {}  # a silent server sent no headers
+    told = re.search(r"retryDelay': '(\d+)", str(error.body)) or re.match(r"(\d+)", headers.get("retry-after", ""))
     return int(told[1]) + 1 if told else 3 if isinstance(error, InternalServerError) else 60
 
 

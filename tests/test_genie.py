@@ -307,6 +307,7 @@ def ai(monkeypatch):
 REQUEST = httpx2.Request("POST", "http://test")
 SILENT = APITimeoutError(request=REQUEST)
 BUSY = InternalServerError("high demand", response=httpx2.Response(503, request=REQUEST), body=None)
+GROQ_FULL = RateLimitError("tokens per minute", response=httpx2.Response(429, headers={"retry-after": "3"}, request=REQUEST), body=None)
 
 
 def used_up(seconds):
@@ -329,7 +330,7 @@ async def test_the_next_model_answers_when_one_is_down(ai):
     assert [(c["function"]["name"], c["function"]["arguments"]) for c in calls] == [("add_to_cart", '{"dish_id": "D1"}'), ("view_cart", "{}")]
 
 
-@pytest.mark.parametrize("error, pause", [(SILENT, 60), (BUSY, 3), (used_up(20), 21), (used_up(44926), 44927)])
+@pytest.mark.parametrize("error, pause", [(SILENT, 60), (BUSY, 3), (used_up(20), 21), (used_up(44926), 44927), (GROQ_FULL, 4)])
 async def test_a_model_that_failed_is_left_alone_for_a_while(ai, error, pause):
     """Without this, every step of a conversation waited again for the same model."""
     ai.errors["first"] = error
