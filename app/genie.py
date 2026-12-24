@@ -37,6 +37,8 @@ MODELS = [
     (GEMINI, "GEMINI_API_KEY", "gemini-3.1-flash-lite", 0.25, 1.50, {}),
     (GEMINI, "GEMINI_API_KEY", "gemma-4-26b-a4b-it", 0, 0, {"reasoning_effort": "none"}),
     (GROQ, "GROQ_API_KEY", "openai/gpt-oss-120b", 0.33, 0.71, {}),
+    (GROQ, "GROQ_API_KEY", "qwen/qwen3.8-27b", 0.80, 4.00, {}),
+    (GROQ, "GROQ_API_KEY", "openai/gpt-oss-20b", 0.17, 0.36, {}),
 ]
 INDIA = timezone(timedelta(hours=5, minutes=30))  # India has no summer time, so this is always right
 PATIENCE = 30          # seconds to wait for a free model before telling the user that the AI is busy
