@@ -21,7 +21,7 @@ from mcp.client.streamable_http import streamable_http_client
 from openai import APIError, APIStatusError, APITimeoutError, AsyncOpenAI, InternalServerError
 from psycopg.types.json import Jsonb
 
-from .commerce import cuisines_for
+from .commerce import cuisines_for, kinds_of_dishes
 from .db import pool
 from .guard import Refusal
 from .mcp_server import PUBLIC_URL
@@ -228,6 +228,16 @@ def answers_a_preview(messages: list[dict]) -> bool:
     question = last_question(messages)
     asked_else = question and not ABOUT_ORDERING.search(question) and not ABOUT_ORDERING.search(messages[-1]["content"])
     return any('"confirmation_id"' in answer for answer in answers) and QUESTION_SHOWN not in answers and not asked_else
+
+
+def real_choices(options: list[str], choices: str, menu: set[str]) -> list[str]:
+    """Genie's choices without food that he cannot get. menu: all words in the names of Twiggy's dishes. An option that uses some of them has
+    to find them all in one dish that is open and safe: "Fish Curry" does not, "Chicken Biryani" does, and "Make it cheaper" is not food."""
+    dishes = sorted({dish for names in re.findall(r"\(([^)]*)\)", choices.split(". Open, but not")[0]) for dish in names.split(", ")})
+    food = lambda option: _words(re.split(r" \(| from ", option)[0]) & menu
+    real = [option for option in options if not food(option) or any(food(option) <= _words(dish) for dish in dishes)]
+    wanted = set().union(*map(food, options))
+    return real or sorted(dishes, key=lambda dish: -len(wanted & _words(dish)))[:3]  # nothing left: the dishes that come closest
 
 
 def is_too_vague(messages: list[dict]) -> bool:
@@ -603,10 +613,11 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     user = user | {"diet": rules["diet"] or user["diet"], "allergens": user["allergens"] + rules["allergens"]}
     limit = stated_limit(messages)
     budget = min([rupees for rupees in (limit, user["budget"]) if rupees], default=NO_LIMIT)
+    choices = await cuisines_for(user)
     system = {"role": "system", "content": STYLE.format(
         language=language, name=user["name"], diet=user["diet"], allergens=", ".join(user["allergens"]) or "none",
         city=user["city"], budget=f"₹{budget}" if budget < NO_LIMIT else "not set",
-        now=datetime.now(INDIA).strftime("%A, %I:%M %p"), choices=await cuisines_for(user))}
+        now=datetime.now(INDIA).strftime("%A, %I:%M %p"), choices=choices)}
 
     # The rule "wait for a yes" as code: the AI never gets the place_order tool. Code calls it, and only in a turn that begins
     # with a yes to the preview that Genie has just shown. Nothing is left to decide then, so a busy AI cannot hold up an order.
@@ -693,6 +704,9 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                     arguments["max_total"] = limit  # the user's own words, whatever the model remembers
                 if "question" in arguments:  # ask_user, or another name the model made up for it
                     answer = QUESTION_SHOWN if may_ask else QUESTION_REFUSED
+                    menu = _words(" ".join(dish["name"] for dish in await kinds_of_dishes({"diet": "nonveg", "allergens": []})))
+                    arguments["options"] = real_choices([str(option) for option in arguments.get("options") or []], choices, menu)
+                    call["function"]["arguments"] = json.dumps(arguments, ensure_ascii=False)  # a reload shows the same
                     finished = finished or may_ask
                     may_ask = ask_freely = True  # refused only once, so a stubborn model cannot run in circles
                 elif looked and not held_back and name in ("add_to_cart", "preview_order"):

@@ -514,6 +514,27 @@ async def test_genie_knows_which_cuisines_it_can_offer(talk):
     assert "South Indian from ₹" in line and "Masala Dosa" in line and "Biryani" not in line  # Bengaluru has no biryani place
 
 
+OPEN = "Seafood from ₹200 (Fish Fry, Veg Thali), Biryani from ₹228 (Hyderabadi Chicken Biryani). Open, but not for this user: Prawn Curry (shellfish)"
+
+
+@pytest.mark.parametrize("offered, shown", [
+    (["Fish Curry", "Fish Fry (Large)", "Chicken Biryani"], ["Fish Fry (Large)", "Chicken Biryani"]),
+    (["Prawn Curry", "Seafood", "Hyderabadi Chicken Biryani from Masala Cafe 68"], ["Seafood", "Hyderabadi Chicken Biryani from Masala Cafe 68"]),
+    (["Place it anyway", "Make it cheaper", "Cancel"], ["Place it anyway", "Make it cheaper", "Cancel"]),
+    (["Fish Curry"], ["Fish Fry", "Hyderabadi Chicken Biryani", "Veg Thali"]),
+])
+def test_only_real_dishes_are_offered(offered, shown):
+    """Found on the live site: a small model offered Fish Curry, which nobody sells."""
+    menu = {"fish", "fry", "curry", "prawn", "hyderabadi", "chicken", "biryani", "masala", "dosa", "veg", "thali"}
+    assert genie.real_choices(offered, OPEN, menu) == shown
+
+
+async def test_a_dish_that_does_not_exist_never_reaches_the_page(web, talk):
+    events = await talk("prawn curry", Script(("ask_user", {"question": "Not safe for you. What instead?", "options": ["Fish Curry", "Masala Dosa"]})))
+    assert [event["options"] for event in events if event["type"] == "question"] == [["Masala Dosa"]]
+    assert "Fish Curry" not in (await web.get("/api/chat", headers=talk.session)).text
+
+
 @pytest.mark.parametrize("text, vague", [
     ("something nice", True), ("Kuch accha khilao, bhook lagi hai", True), ("hello", True), ("कुछ अच्छा खिलाओ", True), ("order dinner", True),
     ("something spicy", False), ("something under 300", False), ("make it two", False), ("my usual please", False), ("dosa", False), ("yes", False),
