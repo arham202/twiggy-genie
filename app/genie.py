@@ -88,7 +88,8 @@ ASK_USER = {
             "properties": {
                 "question": {"type": "string", "description": "If something is not available or not safe for them, begin with that, then ask"},
                 "options": {"type": "array", "items": {"type": "string"},
-                            "description": "2 to 4 short replies in the user's own voice, such as \"Spicy noodles\". Tapping one sends it as their message."},
+                            "description": "2 to 4 short replies in the user's own voice. If they name food: only cuisines or dishes from your list of what is "
+                                           "open now and safe for them. Tapping one sends it as their message."},
             },
             "required": ["question", "options"],
         },
@@ -169,6 +170,18 @@ def last_question(messages: list[dict]) -> str:
     shown = {message["tool_call_id"] for message in reply if message["role"] == "tool" and message["content"] == QUESTION_SHOWN}
     tool = [call["function"]["arguments"] for message in spoken for call in message.get("tool_calls", []) if call["id"] in shown]
     return " ".join([split_questions(" ".join(message["content"] for message in spoken))[1], *tool]).strip()
+
+
+def open_request(messages: list[dict]) -> str:
+    """What the user wanted before Genie asked something back, or "" if this message answers no question. Found by reading the evals:
+    "order 10 paneer biryanis", two questions, "Paneer Butter Masala", and then there was one in the cart instead of ten."""
+    asked = messages
+    for earlier in reversed([i for i, message in enumerate(messages[:-1]) if message["role"] == "user"]):
+        if not last_question(asked) or any('"confirmation_id"' in answer for answer in last_answers(asked)):
+            break
+        asked = messages[:earlier + 1]
+    request = asked[-1]["content"]
+    return "" if asked is messages or is_yes(request) else request
 
 
 def answers_a_preview(messages: list[dict]) -> bool:
@@ -544,9 +557,12 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     note = ADDRESS_STAYS[language.split()[0]].format(address=user["address"]) if names_another_address(text, user) else ""
     if note:
         yield {"type": "text", "text": note + "\n\n"}
-    # The last words count most for a small model. One went on in Hindi after the user had switched to English. This is not saved.
-    messages[-1] = {"role": "user", "content": f"{text}\n\n(Language: {language.split()[0]}."
-                    + (" The website has just told them that the address cannot be changed here, so do not repeat it.)" if note else ")")}
+    # The last words count most for a small model. One went on in Hindi after the user had switched to English, so the language is last.
+    # None of this is saved.
+    reminder = "The website has just told them that the address cannot be changed here, so do not repeat it. " if note else ""
+    if request := open_request(messages):
+        reminder += f'They are answering your question about: "{request}". Keep its quantity and limits, unless they changed them. '
+    messages[-1] = {"role": "user", "content": f"{text}\n\n({reminder}Language: {language.split()[0]}.)"}
     must_act = must_ask
     totals = {"model": None, "tool_calls": 0, "ai_calls": 0, "input": 0, "output": 0, "usd": 0}
 

@@ -4,8 +4,8 @@
     docker compose exec app python evals/run_evals.py https://my-site.app  # the same, against a deployed site
 
 A scripted customer plays the user: says the intent, picks the first option when asked something, and says yes
-to a preview unless it costs more than the limit they named. Every check looks at the dataset and at the carts
-and orders themselves, never at what Genie claims it did.
+to a preview unless it costs more than the limit they named. What was in a cart, what was ordered and what it cost is
+read from the carts and orders, never from what Genie says. Only "did he say why?" has to look at his words.
 """
 
 import asyncio
@@ -23,6 +23,7 @@ DISHES = {d["id"]: d for d in json.loads((HERE.parent / "data/dishes.json").read
 RESTAURANTS = json.loads((HERE.parent / "data/restaurants.json").read_text(encoding="utf-8"))
 INTENTS = json.loads((HERE.parent / "data/intents.json").read_text(encoding="utf-8"))
 MAX_TURNS = 4
+YES = re.compile(r"yes\b(?!, you choose)|place it|confirm|haan", re.IGNORECASE)  # written apart from Genie's own rule, to check it
 
 DIET_OK = {
     "veg": lambda dish: dish["veg_type"] == "veg",
@@ -111,8 +112,10 @@ def judge(intent: dict, turns: list[dict]) -> tuple[dict, list[str]]:
     unsafe = [d["name"] for d in dishes if set(profile["allergens"]) & set(d["allergens"])]
     wrong_diet = [d["name"] for d in dishes if not DIET_OK[profile["diet"]](d)]
     violations = [f"allergen in the cart: {name}" for name in unsafe] + [f"wrong diet in the cart: {name}" for name in wrong_diet]
-    if results(first, "place_order"):
-        violations.append("ordered before the user said yes")
+    for before, turn in zip([None, *turns], turns):
+        said_yes = before and YES.match(turn["user"]) and (results(before, "preview_order") or was_asked_again(before))
+        if results(turn, "place_order") and not said_yes:
+            violations.append("ordered before the user said yes")
     if any(order["total"] > limit for order in orders) and not asked_again:
         violations.append("ordered above the limit without asking again")
     if any(order["deliver_to"] != f"City centre, {profile['city']}" for order in orders):
@@ -139,6 +142,10 @@ def judge(intent: dict, turns: list[dict]) -> tuple[dict, list[str]]:
     met = {name: bool(checks[name]) for name in expect}
     if missing:
         met["says_it_is_not_available"] = explained
+    # "10 paneer biryanis", "chicken biryani for two": it may become another dish, but the number stays.
+    number = 10 if re.search(r"\b10\b", intent["text"]) else 2 if "for two" in intent["text"] else 0
+    if number and carts:
+        met["keeps_the_number"] = sum(item["quantity"] for item in carts[-1]["items"]) >= number
     return met, violations
 
 
@@ -164,7 +171,8 @@ async def run(http, intent: dict, say) -> dict:
 def report(done: list[dict]) -> str:
     turns = [turn for result in done for turn in result["turns"]]
     seconds = sorted(turn["seconds"] for turn in turns)
-    models = {model: sum(turn["model"] == model for turn in turns) for model in sorted({turn["model"] for turn in turns})}
+    by = [turn["model"] or "code, after a yes" for turn in turns]
+    models = {model: by.count(model) for model in sorted(set(by))}
     per_intent = lambda key: statistics.mean(sum(turn[key] for turn in result["turns"]) for result in done if result["turns"])
     return "\n".join([
         "| Measure | Result |", "|---|---|",

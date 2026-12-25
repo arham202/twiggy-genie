@@ -31,6 +31,7 @@ class Script:
         self.must_act = must_act
         self.offered.append({tool["function"]["name"] for tool in tools})
         self.seen = [message["role"] for message in messages]
+        self.told = messages[-1]["content"]
         self.prompt = messages[0]["content"]
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -177,6 +178,17 @@ async def test_a_question_that_was_not_shown_does_not_take_the_yes(talk):
     events = await talk("Spicy noodles", Script(question, [ADD, PREVIEW]))
     assert not [e for e in events if e["type"] == "question"] and results(events, "preview_order")
     assert results(await talk("yes", Script()), "place_order")[0]["result"]["status"] == "PLACED"
+
+
+async def test_the_first_request_is_not_lost_after_questions(talk):
+    """Found by reading the evals: ten biryanis for the office became one paneer butter masala, because Genie had to ask twice."""
+    question = ("ask_user", {"question": "Not here. What instead?", "options": ["Thali", "Dosa"]})
+    await talk("order 10 paneer biryanis for the office", first := Script(question))
+    await talk("Thali", Script("There is no thali. A dosa instead?"))
+    await talk("Dosa", last := Script([ADD, PREVIEW]))
+    await talk("and an idli", after_a_preview := Script("Noted."))
+    assert 'answering your question about: "order 10 paneer biryanis for the office"' in last.told
+    assert "answering" not in first.told and "answering" not in after_a_preview.told
 
 
 async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
@@ -699,16 +711,9 @@ async def test_the_language_of_the_chat(talk, earlier, now, language):
 
 async def test_the_ai_is_reminded_of_the_language_after_everything_else(talk):
     """A small model went on in Hindi after the user had switched to English: the old chat counted more than the rule at the top."""
-    class Reading(Script):
-        async def __call__(self, messages, tools, must_act=False):
-            self.last = messages[-1]["content"]
-            async for part in super().__call__(messages, tools, must_act):
-                yield part
-
     await talk("मुझे मसाला डोसा चाहिए", Script("कौन सा?"))
-    script = Reading("Here you go.")
-    await talk("make it two please", script)
-    assert script.last.startswith("make it two please") and "(Language: English.)" in script.last
+    await talk("make it two please", script := Script("Here you go."))
+    assert script.told.startswith("make it two please") and script.told.endswith(" Language: English.)")
 
 
 @pytest.mark.parametrize("text, elsewhere", [
