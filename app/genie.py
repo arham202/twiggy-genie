@@ -204,15 +204,13 @@ def open_cart(messages: list[dict]) -> list[dict]:
     return [] if "order_id" in latest else latest.get("items", [])
 
 
-ASKS_FOR_YES = re.compile(r"\bplease confirm\b|\bconfirm (?:if|whether|(?:the|this|your) order|kar)\b|\b(?:shall|should) i (?:place|order|proceed|go ahead)\b"
-                          r"|\b(?:order|place|confirm) kar (?:doon|dun|du)\b", re.IGNORECASE)
-
-
 def asks_to_confirm_cart(reply: str, messages: list[dict]) -> bool:
     """ "I picked the Kadai Paneer. Please confirm!" needs the preview, or the user has to say yes twice. Only if he names a dish that is
     in the cart: an old cart must not come back beside "No pizza here. Please confirm if Chinese is fine", because an ok would order it."""
     names = [item["name"].split(" (")[0].lower() for item in open_cart(messages)]
-    return bool(ASKS_FOR_YES.search(reply)) and any(name in reply.lower() for name in names)
+    question = split_questions(reply)[1]
+    asked_else = question and not ABOUT_ORDERING.search(question)
+    return bool(ABOUT_ORDERING.search(reply)) and not asked_else and any(name in reply.lower() for name in names)
 
 
 def answers_a_preview(messages: list[dict]) -> bool:

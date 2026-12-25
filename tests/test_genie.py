@@ -210,7 +210,9 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
 
 @pytest.mark.parametrize("reply, shows", [
     ("I selected the Mysore Masala Dosa for you. Please confirm if this looks good!", True), ("Mysore masala dosa hai cart mein. Order kar doon?", True),
-    ("No pizza here. Please confirm if Chinese is fine.", False), ("The Mysore Masala Dosa has no peanuts, I can confirm that.", False),
+    ("Mysore Masala Dosa (Large) is in your cart, just confirm with a yes to place it.", True),
+    ("No pizza here. Please confirm if Chinese is fine.", False), ("The Mysore Masala Dosa has no peanuts.", False),
+    ("I can place the Mysore Masala Dosa. Or would you like Chinese?", False),
 ])
 async def test_who_asks_for_a_yes_shows_the_preview(talk, reply, shows):
     """Found on the live site: he asked for a confirmation without the preview, so the user had to say yes twice."""
