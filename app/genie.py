@@ -162,9 +162,12 @@ ABOUT_ORDERING = re.compile(r"\b(place|proceed(?! with (?!(?:the|this|your) orde
 
 
 def last_question(messages: list[dict]) -> str:
-    """What Genie asked in his last reply, in plain text or with the question tool and its choices."""
-    spoken = [message for message in reversed(last_reply(messages)) if message["role"] == "assistant"]
-    tool = [call["function"]["arguments"] for message in spoken for call in message.get("tool_calls", []) if '"options"' in call["function"]["arguments"]]
+    """What Genie asked in his last reply, in plain text or with the question tool and its choices. Only what the user has seen:
+    a question that code refused must not take the yes away from the preview."""
+    reply = list(reversed(last_reply(messages)))
+    spoken = [message for message in reply if message["role"] == "assistant"]
+    shown = {message["tool_call_id"] for message in reply if message["role"] == "tool" and message["content"] == QUESTION_SHOWN}
+    tool = [call["function"]["arguments"] for message in spoken for call in message.get("tool_calls", []) if call["id"] in shown]
     return " ".join([split_questions(" ".join(message["content"] for message in spoken))[1], *tool]).strip()
 
 

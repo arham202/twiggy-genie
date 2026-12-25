@@ -169,6 +169,16 @@ async def test_what_the_yes_belongs_to(talk, asked, answer, orders):
     assert bool(results(await talk(answer, Script("Anything you like.")), "place_order")) == orders
 
 
+async def test_a_question_that_was_not_shown_does_not_take_the_yes(talk):
+    """Found in an eval: the model wanted to ask a second time, code refused, and a preview followed. The user never saw that question,
+    but their yes to the preview counted as the answer to it, so nothing was ordered."""
+    question = ("ask_user", {"question": "No noodles here. Street food instead?", "options": ["Spicy noodles", "Street food"]})
+    await talk("noodles please", Script(question))
+    events = await talk("Spicy noodles", Script(question, [ADD, PREVIEW]))
+    assert not [e for e in events if e["type"] == "question"] and results(events, "preview_order")
+    assert results(await talk("yes", Script()), "place_order")[0]["result"]["status"] == "PLACED"
+
+
 async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
     """Found in an eval: a small model changed the cart and only wrote "Should I place this order?". The yes did nothing, twice."""
     events = await talk("a masala dosa please", Script(ADD, "One dosa. Should I place this order?"))
