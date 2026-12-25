@@ -510,6 +510,7 @@ def ai(monkeypatch):
     monkeypatch.setattr(genie, "AsyncOpenAI", FakeOpenAI)
     monkeypatch.setattr(genie, "MODELS", [("url", "HOME", "first", 0, 0, {}), ("url", "HOME", "second", 0, 0, {}), ("url", "NOT_SET", "skipped", 0, 0, {})])
     monkeypatch.setattr(genie, "free_at", {})
+    monkeypatch.setattr(genie, "too_slow", set())
     monkeypatch.setattr(genie, "time", SimpleNamespace(monotonic=lambda: FakeOpenAI.now))
     monkeypatch.setattr(genie.asyncio, "sleep", sleep)
     return FakeOpenAI
@@ -566,6 +567,21 @@ async def test_waits_only_if_a_model_is_free_soon(ai):
         with pytest.raises(Refusal, match="in a few hours"):
             await ask()
     assert ai.asked[3:] == ["second"] and ai.now == 1042  # told at once, and nobody is asked for nothing
+
+
+async def test_a_slow_model_gets_a_second_chance_before_genie_says_busy(ai):
+    """Found while testing: every other quota was used up, and one slow answer of the last model made Genie "busy" for a minute."""
+    ai.errors |= {"first": SILENT, "second": used_up(44926)}
+    with pytest.raises(Refusal, match="in a minute"):
+        await ask()
+    assert ai.asked == ["first", "second", "first"]  # once more, and not for ever
+    del ai.errors["first"]
+    assert dict(await ask())["message"]["content"] == "Hi!" and ai.asked[3:] == ["first"]
+    ai.errors["first"] = used_up(44926)
+    for _ in range(2):
+        with pytest.raises(Refusal, match="in a few hours"):
+            await ask()
+    assert ai.asked[4:] == ["first"]  # out of quota is not slow, so nobody knocks again
 
 
 async def test_the_next_model_takes_over_after_an_empty_or_broken_reply(ai):

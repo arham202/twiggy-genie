@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from openai import APIError, APIStatusError, AsyncOpenAI, InternalServerError
+from openai import APIError, APIStatusError, APITimeoutError, AsyncOpenAI, InternalServerError
 from psycopg.types.json import Jsonb
 
 from .commerce import cuisines_for
@@ -293,6 +293,7 @@ def is_yes(text: str) -> bool:
 # ---- the model ----
 
 free_at: dict[str, float] = {}  # model -> when to ask it again after an error
+too_slow: set[str] = set()  # models whose last answer did not come in time. They still have quota
 
 
 def _pause(error: APIError) -> int:
@@ -309,12 +310,16 @@ async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = Fa
     models = [row for row in MODELS if os.environ.get(row[1])]
     if not models:
         raise Refusal("NO_AI_KEY", "Genie needs an AI key: set GEMINI_API_KEY in .env and start again. You can still order from the menu.")
-    give_up = time.monotonic() + PATIENCE
+    give_up, second_chance = time.monotonic() + PATIENCE, too_slow.copy()
     while True:
         # The first model that may be asked now, or else the one that is free soonest.
         waits = [max(0, free_at.get(row[2], 0) - time.monotonic()) for row in models]
         wait = min(waits)
         if time.monotonic() + wait > give_up:
+            if slow := next((row[2] for row in models if row[2] in second_chance), None):  # rather a slow model than "busy"
+                second_chance.discard(slow)
+                free_at[slow] = 0
+                continue
             when = "in a minute" if wait < 120 else "in a few hours"
             raise Refusal("GENIE_BUSY", f"Genie's AI is busy or out of free quota. Please try again {when}. You can still order from the menu.")
         await asyncio.sleep(wait)
@@ -343,7 +348,13 @@ async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = Fa
         except (APIError, httpx2.HTTPError) as error:  # before the first word or in the middle of the reply
             logging.warning("%s did not answer: %s", model, type(error).__name__)
             free_at[model] = time.monotonic() + (_pause(error) if isinstance(error, APIError) else 10)
+            if not isinstance(error, APITimeoutError):
+                too_slow.discard(model)
+            elif model not in too_slow:
+                too_slow.add(model)
+                second_chance.add(model)
             continue
+        too_slow.discard(model)
         if not text.strip() and not calls:  # free models sometimes send nothing at all, and the user would wait for ever
             logging.warning("%s sent an empty reply", model)
             free_at[model] = time.monotonic() + 3
