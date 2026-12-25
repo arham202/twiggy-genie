@@ -52,7 +52,10 @@ async function turn(change) {
   await document.startViewTransition(change).updateCallbackDone;
 }
 
-window.onhashchange = () => (!wanted() === $("app").hidden ? openView() : turn(openView));
+window.onhashchange = () => {
+  if (page.classList.contains("returning")) return;  // still asking who this is, and then the right view opens anyway
+  !wanted() === $("app").hidden ? openView() : turn(openView);
+};
 
 // ---- logged in ----
 

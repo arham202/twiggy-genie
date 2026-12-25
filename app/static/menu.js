@@ -31,10 +31,16 @@ export async function search() {
   try {
     const found = await api("GET", `/restaurants?${new URLSearchParams(filters)}`);
     if (mine !== searches) return;  // an answer to words that have changed since
-    const hidden = Object.values(found.left_out).reduce((a, b) => a + b, 0);
-    $("search-note").textContent = (found.restaurants.length ? found.exact_match ? "" : "No exact match. These are the closest. "
-      : found.note.includes("it is closed now") ? "It is closed now. " : "Nothing fits. Try the name of a dish, or fewer filters. ")
-      + (hidden ? `Kept out by your house rules: ${count(hidden, "dish")}.` : "");
+    const hidden = Object.values(found.left_out).reduce((a, b) => a + b, 0), { city } = found.filters_from_profile;
+    const words = found.read_as || $("search").query.value.trim(), wanted = words ? `“${words}”` : "what you picked";
+    const nothing = found.note.includes("it is closed now") ? `Every place in ${city} with ${wanted} is closed now. `
+      : hidden ? `${city} has ${wanted}, but nothing that you can eat. `
+      : `No open place in ${city} has ${wanted}. ${found.sold_in.length ? `You can get it in ${found.sold_in.join(", ")}. ` : ""}`;
+    $("search-note").replaceChildren(
+      found.read_as && found.restaurants.length ? `Showing results for ${wanted}. ` : "",
+      found.restaurants.length ? found.exact_match ? "" : "No exact match. These are the closest. " : nothing,
+      hidden ? `Kept out by your house rules: ${count(hidden, "dish")}. ` : "",
+      found.restaurants.length ? "" : h("button", { type: "button", class: "plain", onclick: () => { $("search").reset(); search(); } }, "Show everything that is open"));
     $("results").replaceChildren(...found.restaurants.map((restaurant) => restaurantCard(restaurant, restaurant.matching_dishes)));
   } catch (error) {
     $("search-note").textContent = error.message;

@@ -682,6 +682,10 @@ async def test_code_saves_a_stated_diet_and_allergy_before_the_ai_starts(web, ta
     ("मैं शाकाहारी हूँ, कुछ अच्छा खिलाओ", "veg", []),
     ("मुझे मूंगफली से एलर्जी है", None, ["peanut"]),
     ("बिना प्याज लहसुन के कुछ भेजो", None, ["garlic", "onion"]),
+    ("im alergic to penuts", None, ["peanut"]), ("no diary", None, ["dairy"]), ("without glutten pls", None, ["gluten"]),  # nobody spells perfectly
+    ("lactose intollerant", None, ["dairy"]), ("i am vegitarian", "veg", []), ("im vegeterian", "veg", []),
+    ("allergy: peanuts", None, ["peanut"]), ("peanut allergy here, get me a dosa", None, ["peanut"]), ("peanuts make me sick", None, ["peanut"]),
+    ("i can't eat prawns", None, ["shellfish"]), ("pure veg only", "veg", []), ("i follow a jain diet", "jain", []), ("we are both vegetarians", "veg", []),
 ])
 def test_rules_in_other_words(text, diet, allergens):
     assert genie.stated_rules(text, ANYONE) == {"diet": diet, "allergens": allergens}
@@ -692,6 +696,7 @@ def test_rules_in_other_words(text, diet, allergens):
     "no, paneer please", "I'm not lactose intolerant", "my friend is lactose intolerant", "I have no dairy allergy", "I can't live without dairy",
     "you don't have eggs?", "there is no egg, right?", "isme moongfali nahi hai", "I'm veg today", "I'm a non-vegetarian", "a veg thali", "nutella pancakes",
     "मुझे दूध से एलर्जी नहीं है", "a peanut chikki", "no milkshake", "no problem", "egg fried rice please", "make it two",
+    "is this peanut free?", "which desserts have no egg?", "no point", "no idea, you choose", "peanuts make me happy", "my friend has a peanut allergy", "only veg today",
 ])
 def test_words_that_are_not_a_rule(text):
     assert genie.stated_rules(text, ANYONE) == {"diet": None, "allergens": []}

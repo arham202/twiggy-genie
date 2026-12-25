@@ -16,6 +16,7 @@ from .delivery import CAN_CANCEL, distance_km, eta_minutes, status_at
 from .guard import STRICTER, Refusal, blocked, normalise_allergens, unlabelled
 from .models import AllergyList, Cart, CartLine, Dish, Menu, MenuDish, Order, Preview, Restaurant, RestaurantHit
 from .models import SavedDiet, SearchResult, Usual, UsualDish
+from .spelling import closest
 
 ASK_ABOVE = 2000          # rupees: above this the user must be asked again
 CONFIRMATION_MINUTES = 10
@@ -45,39 +46,96 @@ def _restaurant(user: dict, row: dict) -> dict:
     return row | {"name": row["restaurant_name"], "rating": row["restaurant_rating"], "distance_km": round(_km(user, row), 1)}
 
 
+WORD = re.compile(r"[\w\u0900-\u097F]+")  # the range is Hindi: for Python, a Hindi vowel sign is not part of a word
+
+
 def _words(text: str) -> set[str]:
     """"Masala Dosas (Large)" becomes masala, dosa, large."""
-    return {word.removesuffix("s") for word in re.findall(r"\w+", text.lower())} - {""}
+    return {word.removesuffix("s") for word in WORD.findall(text.lower())} - {""}
 
 
 # Assistants also put tastes into the query. One searched for "spicy", was told that Bengaluru has nothing like it, and believed it.
 NOT_FOOD = _words("""a and any best breakfast dinner dish dishes eat food for good items lunch meal nice options or order please snacks some something
     tasty the with i we me my want need get give bring one two three four people person plate portion ek do teen char aur kuch koi mujhe hume ka ki ke ko
     wala wali chahiye bhejo bhej de dena dedo lao mangao khana khilao dikhao batao hai bhi""")
-HINDI = {"meetha": "sweet", "mithai": "sweet", "anda": "egg", "murgh": "chicken", "machli": "fish", "jhinga": "prawn", "chawal": "rice"}
 SPICY = {"spicy", "hot", "teekha", "masaledar"}
 
+# The same food under another name. What only sounds alike ("idly", "poori") is found by spelling.py.
+OTHER_NAMES = {
+    "meetha": "sweet", "mithai": "sweet", "anda": "egg", "murgh": "chicken", "machli": "fish", "jhinga": "prawn", "shrimp": "prawn", "chawal": "rice",
+    "golgappa": "pani puri", "gol gappa": "pani puri", "puchka": "pani puri", "szechuan": "schezwan", "sichuan": "schezwan", "chola": "chole", "dose": "dosa",
+    "बिरयानी": "biryani", "डोसा": "dosa", "इडली": "idli", "वड़ा": "vada", "सांभर": "sambar", "पनीर": "paneer", "चिकन": "chicken", "मटन": "mutton",
+    "मछली": "fish", "झींगा": "prawn", "अंडा": "egg", "अंडे": "egg", "चावल": "rice", "दाल": "dal", "छोले": "chole", "खिचड़ी": "khichdi", "पराठा": "paratha",
+    "थाली": "thali", "नूडल्स": "noodles", "सलाद": "salad", "पानी पूरी": "pani puri", "पाव भाजी": "pav bhaji", "वडा पाव": "vada pav", "गुलाब जामुन": "gulab jamun",
+    "मिठाई": "sweet", "मीठा": "sweet", "तीखा": "spicy", "मसाला": "masala",
+}
+KINDS = {"veg", "vegetarian", "nonveg", "jain", "light", "sweet"}  # "veg noodles" must not find a veg thali
+TWO_WORD_CUISINES = ("North Indian", "South Indian", "Street Food")  # "north indian" must not find South Indian dishes
+
 # "No dairy or peanuts" must never find peanuts. Reading such words wrongly is dangerous, so the assistant is told how to say it.
-EXCLUDES = re.compile(r"\b(no|not|non|without|less|eggless|avoid|except|free|allerg\w*|nahi+n?|bina)\b")
+EXCLUDES = re.compile(r"\b(no|not|non|without|less|eggless|avoid|except|free|allerg\w*|nahi+n?|bina)\b|बिना|नहीं|नही|एलर्जी")
 HOW_TO_EXCLUDE = ("Nothing was searched: a query can only name food, not exclude it. For an allergy call add_allergy, which also protects the "
                   "cart. For 'not spicy' use max_spice=1, for 'no meat' veg_only=true. Then search again, with only the name of the food or no query.")
 
 
-def _match_score(wanted: set[str], row: dict) -> int:
-    """How many of the wanted words fit this dish. Words from the restaurant's name count only if there are at
-    least two ("Dosa Junction"), because one word misleads: Biryani Express 31 sells only desserts."""
-    def found_in(text: str) -> set[str]:
-        have = _words(text)
-        return {word for word in wanted if word in have or (len(word) > 3 and any(h.startswith(word) for h in have))}
+known_words: dict[str, str] = {}  # every word on any menu -> itself, and "panipuri" -> "pani puri". Menus only change with a deployment
 
+
+async def _load_known_words() -> None:
+    async with pool.connection() as conn:
+        rows = await (await conn.execute(
+            "select name from dishes union select cuisine from restaurants union select name from restaurants")).fetchall()
+    for name in [*KINDS, *SPICY, "mild", "without", "allergic", *(row["name"] for row in rows)]:
+        words = [word.removesuffix("s") for word in WORD.findall(name.lower()) if not word.isdigit()]
+        known_words.update({word: word for word in words} | {a + b: f"{a} {b}" for a, b in zip(words, words[1:])})
+
+
+def _starts(word: str) -> set[str]:
+    """The menu words that this may be the beginning of, because the menu page searches while you type: "bir" is biryani."""
+    return {word} if word in known_words or len(word) < 2 else {other for other in known_words if other.startswith(word)} or {word}
+
+
+def _respell(text: str) -> str:
+    """ "briyani and panipuri" becomes "biryani and pani puri". Words that are no typo of ours stay as they are."""
+    text = " ".join(WORD.findall(text))
+    for name, ours in OTHER_NAMES.items():
+        text = re.sub(rf"(?<!\w){name}s?(?!\w)", ours, text)
+    spelled = []
+    for word in WORD.findall(text):
+        base = word.removesuffix("s")
+        if base in known_words:
+            word = known_words[base] if known_words[base] != base else word
+        elif base not in NOT_FOOD and not word.isdigit() and _starts(base) == {base}:
+            word = known_words.get(closest(base, known_words), word)
+        spelled.append(word)
+    return " ".join(spelled)
+
+
+def _match_score(wanted: list[set[str]], row: dict) -> int:
+    """How many of the wanted words fit this dish. Each one is a set, because a half-typed word may mean several. Words from the
+    restaurant's name count only if there are at least two ("Dosa Junction"), because one misleads: Biryani Express 31 sells only desserts."""
+    def found_in(text: str) -> set[int]:
+        have = _words(text)
+        return {i for i, words in enumerate(wanted) if words & have}
+
+    foods = {i for i, words in enumerate(wanted) if not words <= KINDS}
     also = {"veg": "veg vegetarian", "nonveg": "nonveg"}.get(row["veg_type"], "") + {"Desserts": " sweet", "Healthy": " light"}.get(row["cuisine"], "")
     if row["veg_type"] == "veg" and row["jain_friendly"]:
         also += " jain"
     food, place = found_in(f"{row['name']} {row['cuisine']} {also}"), found_in(row["restaurant_name"])
-    return len(food | place if len(place) > 1 else food)
+    matched = food | place if len(place) > 1 else food
+    return len(matched) if matched & foods or not foods else 0
 
 
 # ---- search and menus ----
+
+async def _cities_with(wanted_words: list[set[str]], cuisine: str | None) -> list[str]:
+    async with pool.connection() as conn:
+        rows = await (await conn.execute(f"""select distinct on (r.city, split_part(d.name, ' (', 1), r.cuisine) {DISH_COLUMNS}
+            from dishes d join restaurants r on r.id = d.restaurant_id where r.is_open and (%(cuisine)s::text is null or r.cuisine = %(cuisine)s)""",
+            {"cuisine": cuisine})).fetchall()
+    return sorted({row["city"] for row in rows if _match_score(wanted_words, row) == len(wanted_words)})
+
 
 async def search_restaurants(
     user: dict, query: str | None = None, cuisine: str | None = None, veg_only: bool = False,
@@ -85,10 +143,17 @@ async def search_restaurants(
     min_spice: int | None = None, max_spice: int | None = None, sort_by: str = "rating",
 ) -> SearchResult:
     profile = {"diet": user["diet"], "allergens": user["allergens"], "city": user["city"]}
-    text = re.sub(r"\bnon[\s-]?veg\w*", "nonveg", (query or "").lower())
-    if EXCLUDES.search(text):
+    if not known_words:
+        await _load_known_words()
+    typed = re.sub(r"\bnon[\s-]?veg\w*", "nonveg", (query or "").lower())
+    text = _respell(typed)
+    read_as = text if text != " ".join(WORD.findall(typed)) else None
+    if EXCLUDES.search(typed) or EXCLUDES.search(text):
         return SearchResult(note=HOW_TO_EXCLUDE, exact_match=False, left_out={}, restaurants=[], filters_from_profile=profile)
-    words = {HINDI.get(word, word) for word in _words(text) - NOT_FOOD}
+    for name in TWO_WORD_CUISINES:
+        if name.lower() in text and cuisine in (None, name):
+            cuisine, text = name, text.replace(name.lower(), "")
+    words = {word for word in _words(text) - NOT_FOOD if len(word) > 1 or word.isdigit()}
     if words & SPICY and min_spice is None:
         min_spice = 3
     if "mild" in words and max_spice is None:
@@ -119,9 +184,11 @@ async def search_restaurants(
 
     # Keep the dishes that match the most words. "paneer biryani" in a city without biryani
     # therefore still finds other paneer dishes, and the note says the match is not exact.
-    best = max((_match_score(words, dish) for dish in found), default=0)
+    wanted_words = [_starts(word) for word in words]
+    scores = [_match_score(wanted_words, dish) for dish in found]
+    best = max(scores, default=0)
     exact = bool(found) and best == len(words)
-    found = [dish for dish in found if _match_score(words, dish) == best] if best or not words else []
+    found = [dish for dish, score in zip(found, scores) if score == best] if best or not words else []
 
     safe, closed, left_out = [], set(), Counter()
     for dish in found:
@@ -146,12 +213,14 @@ async def search_restaurants(
         if len(base_names) < MAX_DISHES_EACH and dish["name"].split(" (")[0] not in base_names:
             hit.matching_dishes.append(Dish(**dish))
 
-    wanted = f"'{query or cuisine}'" if query or cuisine else "these filters"
+    wanted = f"'{read_as or query or cuisine}'" if query or cuisine else "these filters"
     if (query or cuisine) and (veg_only or {max_price, min_rating, max_eta_minutes, min_spice, max_spice} != {None}):
         wanted += " within these filters"
     return SearchResult(
         note=await _search_note(user, wanted, exact, bool(hits), left_out, closed),
         exact_match=exact and bool(hits),
+        read_as=read_as,
+        sold_in=await _cities_with(wanted_words, cuisine) if not found and (words or cuisine) else [],
         left_out=left_out,
         restaurants=list(hits.values()),
         filters_from_profile=profile,

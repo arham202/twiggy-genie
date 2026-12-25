@@ -84,6 +84,8 @@ class RestaurantHit(Restaurant):
 class SearchResult(BaseModel):
     note: str = Field(description="Read this first: says whether the match is exact, and what to do if not")
     exact_match: bool
+    read_as: str | None = Field(None, description="The query as it was understood, if its spelling was corrected")
+    sold_in: list[str] = Field([], description="If this city has nothing that fits: the cities where an open restaurant has it. Twiggy delivers only within a city")
     left_out: dict[str, int] = Field(description="Matching dishes hidden from this user, counted by the allergen or diet that blocks them")
     restaurants: list[RestaurantHit]
     filters_from_profile: dict = Field(description="Always applied: diet, allergens, city")
