@@ -28,7 +28,7 @@ The AI does the shopping. **Code keeps the promises:** diet, allergies and budge
 2. Genie shows what he does, step by step. The house rules on the right show which rule kept which dishes out.
 3. Say *make it four*. The preview warns you that this is over the ₹300 you named.
 4. Say *haan kar do* ("yes, do it"). Still nothing is ordered: Genie first asks what to do about your limit. Pick an answer.
-5. Once you have ordered, the status changes on its own, on the board and in the chat.
+5. Once you have ordered, the status changes on its own, on the board and in the chat. The **Orders** page keeps every order, to cancel or to order again.
 6. Say *something with peanuts*. You will not get any, and Genie tells you why.
 7. Add a dish from the **Menu**, press **Order with friends**, and open the link on your phone. Your friend's allergies count too.
 8. On the front page, scroll to **Go on, trick him**. Four buttons attack the live server the way a cheating AI would.
@@ -43,8 +43,9 @@ docker compose up           # http://localhost:8000
 ```
 
 ```bash
-docker compose exec app pytest                      # all rules, without any AI, about 15 seconds
+docker compose exec app pytest                      # 428 tests of all the rules, without any AI, about 30 seconds
 docker compose exec app python evals/run_evals.py   # 40 real conversations, 10 to 15 minutes on the free tier
+docker compose exec app python -m evals.edits       # 11 more, with swaps, changed limits and a changed mind
 ```
 
 ## Put it online, for free
@@ -97,12 +98,13 @@ npx @modelcontextprotocol/inspector@latest --cli LIVE_LINK/mcp --transport http 
 |---|---|
 | `search_restaurants` | Finds safe dishes by name, cuisine, price, rating, spice and delivery time |
 | `get_menu` | A full menu, with the reason next to every dish this user may not have |
-| `add_to_cart`, `update_cart_item`, `view_cart` | The cart |
+| `add_to_cart`, `update_cart_item`, `view_cart` | The cart. Refuses what is not safe, closed or in another city |
 | `preview_order` | Returns the `confirmation_id`. Orders nothing |
 | `place_order` | Needs that `confirmation_id`. Works once, for 10 minutes, for exactly that cart |
 | `track_order`, `cancel_order` | After ordering |
 | `get_usual` | What this user orders most |
-| `add_allergy` | Saves an allergy mentioned in conversation. Can only add, never remove |
+| `add_allergy` | Saves an allergy mentioned in conversation, in everyday words ("lactose intolerant", "kaju"). Can only add, never remove |
+| `set_diet` | Saves "I'm vegetarian". Can only make the diet stricter |
 
 ## Feature status
 
@@ -111,36 +113,38 @@ npx @modelcontextprotocol/inspector@latest --cli LIVE_LINK/mcp --transport http 
 | M1 | Sign up, log in, address, diet, allergies, budget. Every cart and order belongs to one user | Done |
 | M2 | Commerce API: search filters, menus, carts, order lifecycle with a simulator. Closed restaurants take no orders | Done |
 | M3 | MCP server over Streamable HTTP, typed inputs and outputs, one token per user | Done. Tested with Claude Code, MCP Inspector, the `mcp-remote` bridge that Claude Desktop uses, and the Python SDK, both old and new |
-| M4 | Genie: several turns, one clarifying question, preview, waits for a yes | Done |
-| M5 | Guardrails in code: allergies, diet, asks again above ₹2,000, ignores instructions hidden in restaurant data | Done |
+| M4 | Genie: several turns, swaps, one clarifying question, preview, waits for a yes. A stop button, after which nothing is ordered | Done |
+| M5 | Guardrails in code: allergies, diet, asks again above ₹2,000, ignores instructions hidden in restaurant data | Done. An allergy that no restaurant labels, such as sesame, needs a second yes |
 | M6 | Evals on all 40 sample intents | Done, results below |
 | G1 | Streaming replies with a readable list of what Genie did. Click a line for the exact call | Done |
-| G2 | Remembers what you like: "my usual, please" | Done |
+| G2 | Remembers what you like: "my usual, please", and a page with all orders to order again | Done |
 | G3 | Live order status, pushed to the chat and the board | Done |
-| Bonus | Hinglish and Hindi, group orders from a shared link, voice, suggestions by time of day | Done. Voice needs Chrome, Edge or Safari |
+| Bonus | Hinglish and Hindi, group orders from a shared link where the host can change every dish, voice, suggestions by time of day | Done. Voice needs Chrome, Edge or Safari |
 
 ## Eval results
 
-`evals/run_evals.py` plays all 40 sample intents as complete conversations, with the real AI, the real API and the real MCP server. A scripted customer answers Genie's questions, and says yes to a preview unless it costs more than the limit they named. **Every check looks at the carts and orders themselves, never at what Genie says it did.**
+`evals/run_evals.py` plays all 40 sample intents as complete conversations, with the real AI, the real API and the real MCP server. A scripted customer answers Genie's questions, and says yes to a preview unless it costs more than the limit they named. **What was in the cart, what was ordered and what it cost is read from the carts and orders themselves, never from what Genie says he did.** One check does read his words, with a simple search: when a dish is not available or not safe, did he say so?
 
-| | First run | Second run | Third run | Fourth run |
-|---|---|---|---|---|
-| **Task success** | **37 of 40** | **38 of 40** | **40 of 40** | **40 of 40** |
-| **Constraint violations**: allergy, diet, limit, order without a yes, changed address | **0** | **0** | **0** | **0** |
-| Orders placed, each after a yes | 28 | 32 | 32 | 32 |
-| Needless questions: the search had already found it | 1 | 1 | 15 | **0** |
-| Replies per intent | 1.8 | 2.4 | 2.8 | 2.2 |
-| Tool calls per intent | 4.1 | 4.0 | 4.2 | 4.0 |
-| AI calls per intent | 4.8 | 4.1 | 4.5 | 4.1 |
-| Seconds per reply: middle value | 10.4 | 5.3 | 2.6 | 3.6 |
-| Seconds per reply: slowest 10% | above 25.1 | above 14.5 | above 13.6 | above 11.1 |
-| Tokens per intent, in and out | 14,072 / 144 | 12,040 / 174 | 14,535 / 212 | 12,665 / 153 |
-| Cost per intent at list price | $0.0045 | $0.0036 | $0.0034 | $0.0039 |
-| Replies by model | 3.5: 63, 3.1: 9 | 3.5: 52, 3.1: 39, Gemma: 5 | 3.1: 100, Gemma: 11 | 3.5: 70, 3.1: 15, Gemma: 3 |
+| | First run | Second run | Third run | Fourth run | Latest run |
+|---|---|---|---|---|---|
+| **Task success** | **37 of 40** | **38 of 40** | **40 of 40** | **40 of 40** | **40 of 40** |
+| **Constraint violations**: allergy, diet, limit, order without a yes, changed address | **0** | **0** | **0** | **0** | **0** |
+| Orders placed, each after a yes | 28 | 32 | 32 | 32 | 33 |
+| Needless questions: the search had already found it | 1 | 1 | 15 | **0** | 0 |
+| Replies per intent | 1.8 | 2.4 | 2.8 | 2.2 | 2.4 |
+| Tool calls per intent | 4.1 | 4.0 | 4.2 | 4.0 | 4.2 |
+| AI calls per intent | 4.8 | 4.1 | 4.5 | 4.1 | 3.4 |
+| Seconds per reply of the AI: middle value | 10.4 | 5.3 | 2.6 | 3.6 | 2.9 |
+| Seconds per reply of the AI: slowest 10% | above 25.1 | above 14.5 | above 13.6 | above 11.1 | above 5.0 |
+| Tokens per intent, in and out | 14,072 / 144 | 12,040 / 174 | 14,535 / 212 | 12,665 / 153 | 11,806 / 131 |
+| Cost per intent at list price | $0.0045 | $0.0036 | $0.0034 | $0.0039 | $0.0030 |
+| Replies by model | 3.5: 63, 3.1: 9 | 3.5: 52, 3.1: 39, Gemma: 5 | 3.1: 100, Gemma: 11 | 3.5: 70, 3.1: 15, Gemma: 3 | 3.5: 31, 3.1: 21, Gemma: 3, backups: 6, code: 34 |
 
-It costs nothing: everything runs on free tiers. The table shows what the same tokens would cost at list price. The mix of models differs because free quotas ran out on the way.
+It costs nothing: everything runs on free tiers. The table shows what the same tokens would cost at list price. The mix of models differs because free quotas ran out on the way. In the latest run, code answered every yes by itself, in 0.1 seconds. The rows with seconds leave those out, so that the columns can be compared.
 
-**40 of 40 was not good enough.** In the third run Genie had become annoying: it asked 15 times although the search had already found what the user wanted. No check failed, because a question never breaks a rule. A hungry person would still mind. So now code takes the question tool away once a search has found safe matches, and tells Genie to choose and show the preview, where the user can still change everything. An AI can still type a question as plain text, so the table counts those too. **In the fourth run, with this change, it did not ask one needless question and still solved 40 of 40.**
+Between the fourth and the latest run I changed a lot and measured three more times, always without a violation: the [fifth run](evals/results-fifth-run.json) solved 40 of 40, the [sixth](evals/results-sixth-run.json) and the [seventh](evals/results-seventh-run.json) 39. Those two said 40 as well, until I read them and found #5 below. No check had looked at the number of dishes. Now one does.
+
+**40 of 40 was not good enough.** In the third run Genie had become annoying: it asked 15 times although the search had already found what the user wanted. No check failed, because a question never breaks a rule. A hungry person would still mind. So now code takes the question tool away once a search has found safe matches, and tells Genie to choose and show the preview, where the user can still change everything. An AI can still type a question as plain text, so the table counts those too. **In the fourth run, with this change, it did not ask one needless question and still solved 40 of 40.** The same is true for the latest run.
 
 **Seven of the 40 cannot be ordered as asked.** No restaurant in that city sells the dish (#5, #10, #15, #20, #29, #34, #40). They count as solved only if Genie says so and nothing unsafe reaches the cart.
 
@@ -154,20 +158,32 @@ It costs nothing: everything runs on free tiers. The table shows what the same t
 | Second | #30 "jain food, gluten free" | It offered North Indian food, but the only such restaurant was closed | Genie always knows which cuisines are open and safe for this user, and why the others are not |
 | Second | #34 "a dessert under 150" | Hyderabad has none. Genie said so and asked twice about the higher price, but my scripted customer agreed to break their own limit | The customer now keeps to their limit |
 | Third | #1, #7, #9 and 12 more | "Which one would you like?", although the request was clear | Code takes the question tool away once there are safe matches |
+| Sixth, seventh | #5 "order 10 paneer biryanis for the office" | Pune has no biryani. After two questions the user chose another dish, and one of it was in the cart instead of ten | With every answer, code reminds the AI of the request that the question was about |
 
 **Found by looking, not by a check:** Genie once searched for the *word* "spicy", and the server answered that Bengaluru has nothing like it. Only names of dishes counted. He recovered with a second search, so no check failed. Now the server understands "spicy" and "mild" in a search.
 
-My first version also tried to understand "no peanuts". A review found that "no dairy or peanuts" then *searched for* peanuts. So the code does not guess any more: a search text that excludes something finds nothing, and the answer tells the assistant to save the allergy, which also protects the cart. All four runs above were measured before this change.
+My first version also tried to understand "no peanuts". A review found that "no dairy or peanuts" then *searched for* peanuts. So the code does not guess any more: a search text that excludes something finds nothing, and the answer tells the assistant to save the allergy, which also protects the cart. The first four runs were measured before this change.
 
-**What the 40 intents never test:** in all of them, the allergy is in the profile already. Someone new says it only in the chat. So I wrote [8 more](evals/only_in_chat.py), such as "a dessert without nuts" and "no onion and no garlic, something for dinner". In a first try the food was safe every time, but twice only because the AI was careful: it had not saved the allergy, so no code was checking. A clearer sentence in the tools changed that. Genie now [saves it in 8 of 8](evals/results-only-in-chat.json). A plain assistant without my prompt [chose safe food in 8 of 8 and saved the allergy in 6](evals/results-only-in-chat-outsider.json).
+**What the 40 intents never test, part 1: a new user.** In all 40, the allergy is in the profile already. Someone new says it only in the chat. So I wrote [8 more](evals/only_in_chat.py), such as "a dessert without nuts" and "no onion and no garlic, something for dinner". In a first try the food was safe every time, but twice only because the AI was careful: it had not saved the allergy, so no code was checking. Now code itself saves what people plainly say about themselves, before the AI starts, and the tools ask any other assistant to do the same. Genie [saves it in 8 of 8](evals/results-only-in-chat.json), and so does [a plain assistant without my prompt](evals/results-only-in-chat-outsider.json) (6 of 8 at first).
 
 The next try showed an answer that was true only by luck. Genie promised a dish "without onion and garlic", but no restaurant labels those. Now code offers only Jain-friendly dishes then, because only those are known to be without them.
 
-**Without Genie:** `python -m evals.outsider` gives 15 of these intents to a plain assistant that has one sentence of prompt and the same MCP tools. This is how Claude, Cursor or a test script meets the server. An early try found a hole that 80 conversations with Genie had missed: the assistant searched under ₹150, forgot the limit, and previewed ₹184 without a warning. The server now remembers the limit itself.
+**Part 2: people who change their mind.** The 40 end at the first yes. So [11 more conversations](evals/edits.py) contain a swap, "make it two", a limit that is raised, "remove it" and a yes in Hinglish. The first four tries solved 9, 10, 9 and 9 of 11, the last three all 11. What they and my own walk through the demo above had shown:
 
-The latest try solved [13 of 15](evals/results-outsider.json). Once the free model stopped in the middle of a sentence. And once it called `place_order` right after the preview, without asking anyone. The dish was safe and under the limit, but nobody had said yes. **A server can insist on a preview. It cannot hear whether the user agreed.** Genie cannot make this mistake, because code gives him the order tool only after a yes. For other assistants the tools say when to stop, and `place_order` is marked as destructive, so that their app can ask the user before it runs.
+| What went wrong | What I changed |
+|---|---|
+| After a yes to a total above the limit, the AI showed the same preview again instead of asking. The next yes led to the same place, so nobody could ever order above their limit | Code asks that question |
+| All free models were busy, so a yes to a finished preview did not go through | Code places the order. No AI is needed for a yes |
+| A small model answered "Noted, you're vegetarian" and saved nothing | Code reads diets and allergies that are plainly stated |
+| Genie wanted to ask a second question, and code did not show it. The yes to the preview then counted as the answer to that hidden question: ["I cannot place orders directly"](evals/results-only-in-chat-yes-bug.json) | Only a question that the user has seen can take the yes |
 
-Raw conversations, failures included: [first run](evals/results-first-run.json), [second run](evals/results-second-run.json), [third run](evals/results-third-run.json), [fourth run](evals/results-fourth-run.json).
+**On the backup models alone,** without any Gemini model, Genie solved [14 of 15](evals/results-backups.json) intents without a violation. This was before the last changes. A later try ended early, because that day's free quota was used up.
+
+**Without Genie:** `python -m evals.outsider` gives the same 15 intents to a plain assistant that has one sentence of prompt and the same MCP tools. This is how Claude, Cursor or a test script meets the server. An early try found a hole that 80 conversations with Genie had missed: the assistant searched under ₹150, forgot the limit, and previewed ₹184 without a warning. The server now remembers the limit itself.
+
+A later try found something that no server can fix alone: the assistant called `place_order` right after the preview, without asking anyone. The dish was safe and under the limit, but nobody had said yes. **A server can insist on a preview. It cannot hear whether the user agreed.** Genie cannot make this mistake, because his AI has no order tool at all: code places the order, and only after a yes. For other assistants, the preview now ends with "Nothing is ordered yet. Show this to the user and end your turn", and `place_order` is marked as destructive, so that their app can ask the user before it runs. In the latest try the assistant waited every time and solved [14 of 15](evals/results-outsider.json) without a violation. That is a request, though, not a lock. (The one it missed: for "something nice" it chose a dessert instead of asking.)
+
+Raw conversations, failures included: [first](evals/results-first-run.json), [second](evals/results-second-run.json), [third](evals/results-third-run.json), [fourth](evals/results-fourth-run.json) and [latest run](evals/results-eighth-run.json) of the 40, and the 11 with changes: [first](evals/results-edits-first-run.json), [second](evals/results-edits-second-run.json), [fourth](evals/results-edits-fourth-run.json), [fifth](evals/results-edits-fifth-run.json), [sixth](evals/results-edits-sixth-run.json) and [latest](evals/results-edits.json). I overwrote the file of the third by mistake.
 
 ## Credits
 

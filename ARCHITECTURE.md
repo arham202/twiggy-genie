@@ -75,6 +75,8 @@ Genie adds one more lock: **his AI has no `place_order` tool at all.** A preview
 
 Both are word lists, not a second AI. A list can miss an unusual yes, and then the user sees the preview once more, with its button. An AI that judges could take a "hmm, ok, but..." for a yes, and that would cost money. So the mistake that is left is the harmless one.
 
+**The stop button** has to be as safe as the yes. `stop` in `genie.py` takes the same database lock as `place_order` and ends every open preview. So an order is either complete before the stop, and then the page says that it was too late, or it is refused after it. The running reply sees that the chat has moved on without it and quits before it touches the cart. The same check ends an old reply after "New chat", or after a message from another tab.
+
 Nobody controls what other assistants do, so for them the server's checks are the guarantee.
 
 ## How Genie decides to ask or to act
@@ -84,6 +86,7 @@ Nobody controls what other assistants do, so for them the server's checks are th
 | Nothing to search for: "something nice", "I'm hungry", "kuch accha khilao" | Genie gets only the question tool, so it has to ask | **code** |
 | A search has found safe matches | Genie loses the question tool. It is told to choose and to show a preview, where the user can still change everything | **code** takes the tool away, the AI chooses |
 | The user has just answered a question | The same: no question tool, so it should choose now | **code** takes the tool away, the AI chooses |
+| Their answer is only "Kadai Paneer", but they had asked for ten of something | The first request stands beside the answer, so its number and limits still count (`open_request`) | **code** reminds, the AI acts |
 | Nothing was found, or something was refused | It may ask again, says why, and offers what is close. It does not put another dish in the cart by itself | **code** opens the door, the AI asks |
 | "What do you have?", "show me your options" | It may offer choices | **code** opens the door, the AI decides |
 | Points at nothing: "make it two" with an empty cart | Asks | the AI, measured by the evals |
@@ -93,8 +96,10 @@ Nobody controls what other assistants do, so for them the server's checks are th
 | A clear yes to a preview | The order is placed, without any AI | **code** |
 | Genie changed the cart but forgot the preview | Shows it, so that there is something to say yes to | **code** |
 | The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it | **code** |
-| Says it plainly: "I'm vegetarian", "allergic to soy" | Saved in the profile before the AI starts, so every dish is checked for it (`stated_rules`) | **code** |
-| Says it as a wish: "without nuts", "no dairy" | Saved as well | the AI, measured by the evals |
+| Says it plainly: "I'm vegetarian", "lactose intolerant", "no nuts", "bina pyaz ke" | Saved in the profile before the AI starts, so every dish is checked for it (`stated.py`) | **code** |
+| Says it in other words: "peanuts make me ill" | Saved as well | the AI, measured by the evals |
+| Names another address | Says that only the profile can change it | **code** |
+| Genie says "let me look for it" and stops there | He has to call a tool at once | **code** |
 | Dish breaks an allergy or the diet | Refused, and Genie explains | **code** |
 
 The principle: choosing food is a matter of taste, so the AI does it. Anything that costs money, could hurt someone, or has to work the same way every time is done by code.
@@ -183,6 +188,7 @@ erDiagram
 | `app/guard.py` | Allergy and diet check |
 | `app/mcp_server.py` | The tools other assistants see |
 | `app/genie.py` | The conversation loop |
+| `app/stated.py` | What code reads from the user's own words: diet, allergies, another address |
 | `app/api.py` | REST API and live streams for the website |
 | `app/auth.py`, `app/db.py`, `app/schema.sql` | Accounts, database, tables |
 | `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |

@@ -1,0 +1,3837 @@
+[
+ {
+  "id": 1,
+  "title": "make it two",
+  "city": "Delhi",
+  "passed": true,
+  "said": [
+   {
+    "line": "paneer butter masala please",
+    "turns": [
+     {
+      "user": "paneer butter masala please",
+      "genie": "I have added Paneer Butter Masala from Tadka Express 33 to your cart.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "query": "paneer butter masala"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'paneer butter masala' in Delhi.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R009",
+           "name": "Dragon Express 9",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 4.7,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 7.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D0210",
+             "name": "Paneer Butter Masala (Combo)",
+             "price": 341,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.7,
+             "eta_minutes": 33
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R033",
+           "name": "Tadka Express 33",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 4.3,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.9,
+           "matching_dishes": [
+            {
+             "dish_id": "D0802",
+             "name": "Paneer Butter Masala",
+             "price": 184,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 42
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R105",
+           "name": "Spice Junction 105",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 3.5,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.1,
+           "matching_dishes": [
+            {
+             "dish_id": "D2612",
+             "name": "Paneer Butter Masala (Regular)",
+             "price": 228,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 37
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R081",
+           "name": "Sweet Kitchen 81",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 3.3,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 1.7,
+           "matching_dishes": [
+            {
+             "dish_id": "D2011",
+             "name": "Paneer Butter Masala (Large)",
+             "price": 409,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.3,
+             "eta_minutes": 30
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "veg",
+          "allergens": [],
+          "city": "Delhi"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D0802",
+         "quantity": 1
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 184,
+         "eta_minutes": 42,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 184,
+         "eta_minutes": 42,
+         "warnings": [],
+         "confirmation_id": "cnf_PN8y6OMckuw8Gq_S7_tSrw",
+         "expires_at": "2026-12-25T07:22:16.943163Z",
+         "deliver_to": "City centre, Delhi",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 4.8,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 3,
+      "ai_calls": 2,
+      "input": 6316,
+      "output": 82,
+      "usd": 0.0020997999999999998
+     }
+    ]
+   },
+   {
+    "line": "make it two",
+    "turns": [
+     {
+      "user": "make it two",
+      "genie": "I have updated the quantity of Paneer Butter Masala to two.",
+      "question": null,
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "dish_id": "D0802",
+         "quantity": 2
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 184,
+           "line_total": 368,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 368,
+         "eta_minutes": 42,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 184,
+           "line_total": 368,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 368,
+         "eta_minutes": 42,
+         "warnings": [],
+         "confirmation_id": "cnf_7jlr0TLO-Co7wbekDfrzAw",
+         "expires_at": "2026-12-25T07:22:21.543969Z",
+         "deliver_to": "City centre, Delhi",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 4.6,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 2,
+      "ai_calls": 1,
+      "input": 3898,
+      "output": 57,
+      "usd": 0.0013119
+     }
+    ]
+   },
+   {
+    "line": "yes",
+    "turns": [
+     {
+      "user": "yes",
+      "genie": "Your wish is their command: Tadka Express 33 has your order.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_7jlr0TLO-Co7wbekDfrzAw"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 184,
+           "line_total": 368,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 368,
+         "eta_minutes": 42,
+         "warnings": [],
+         "order_id": "ord_7acc3686fd",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:12:21.619144Z",
+         "deliver_to": "City centre, Delhi"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "title": "a swap keeps the number",
+  "city": "Bengaluru",
+  "passed": true,
+  "said": [
+   {
+    "line": "two kadai paneer please",
+    "turns": [
+     {
+      "user": "two kadai paneer please",
+      "genie": "I added two servings of Kadai Paneer from Tadka Cafe 73 to your cart.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "cuisine": "North Indian",
+         "query": "Kadai Paneer"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'Kadai Paneer' in Bengaluru.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R073",
+           "name": "Tadka Cafe 73",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 6.0,
+           "matching_dishes": [
+            {
+             "dish_id": "D1815",
+             "name": "Kadai Paneer (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 29
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R049",
+           "name": "Chaat House 49",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 4.1,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.6,
+           "matching_dishes": [
+            {
+             "dish_id": "D1216",
+             "name": "Kadai Paneer (Combo)",
+             "price": 184,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.9,
+             "eta_minutes": 52
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R097",
+           "name": "Dosa Junction 97",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 3.8,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 5.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D2404",
+             "name": "Kadai Paneer",
+             "price": 228,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 3.9,
+             "eta_minutes": 36
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R025",
+           "name": "Dosa Co 25",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 3.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D0601",
+             "name": "Kadai Paneer",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.4,
+             "eta_minutes": 31
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R043",
+           "name": "Grill Co 43",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 3.5,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 5.5,
+           "matching_dishes": [
+            {
+             "dish_id": "D1052",
+             "name": "Kadai Paneer",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 3.8,
+             "eta_minutes": 47
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "veg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "quantity": 2,
+         "dish_id": "D1815"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R073",
+         "restaurant": "Tadka Cafe 73",
+         "items": [
+          {
+           "dish_id": "D1815",
+           "name": "Kadai Paneer (Regular)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 29,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R073",
+         "restaurant": "Tadka Cafe 73",
+         "items": [
+          {
+           "dish_id": "D1815",
+           "name": "Kadai Paneer (Regular)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 29,
+         "warnings": [],
+         "confirmation_id": "cnf_9ipJXa5y0VSFadSM4WLAJw",
+         "expires_at": "2026-12-25T07:22:25.459748Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 3.8,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 3,
+      "ai_calls": 2,
+      "input": 6458,
+      "output": 89,
+      "usd": 0.0021599
+     }
+    ]
+   },
+   {
+    "line": "swap the paneer for something less spicy",
+    "turns": [
+     {
+      "user": "swap the paneer for something less spicy",
+      "genie": "I swapped the Kadai Paneer for two servings of mild Paneer Butter Masala from Tadka Cafe 73.",
+      "question": null,
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "dish_id": "D1815",
+         "quantity": 0
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": null,
+         "restaurant": null,
+         "items": [],
+         "total": 0,
+         "eta_minutes": null,
+         "warnings": []
+        }
+       },
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "max_spice": 1,
+         "cuisine": "North Indian"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'North Indian' within these filters in Bengaluru.",
+         "exact_match": true,
+         "left_out": {
+          "veg": 4
+         },
+         "restaurants": [
+          {
+           "restaurant_id": "R073",
+           "name": "Tadka Cafe 73",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 6.0,
+           "matching_dishes": [
+            {
+             "dish_id": "D1817",
+             "name": "Paneer Butter Masala (Special)",
+             "price": 409,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.7,
+             "eta_minutes": 31
+            },
+            {
+             "dish_id": "D1810",
+             "name": "Jeera Rice (Large)",
+             "price": 341,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 0,
+             "allergens": [],
+             "rating": 4.6,
+             "eta_minutes": 29
+            },
+            {
+             "dish_id": "D1808",
+             "name": "Dal Makhani",
+             "price": 341,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 34
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R049",
+           "name": "Chaat House 49",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 4.1,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.6,
+           "matching_dishes": [
+            {
+             "dish_id": "D1213",
+             "name": "Dal Makhani (Combo)",
+             "price": 184,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 0,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 3.9,
+             "eta_minutes": 37
+            },
+            {
+             "dish_id": "D1206",
+             "name": "Paneer Butter Masala",
+             "price": 231,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 3.8,
+             "eta_minutes": 45
+            },
+            {
+             "dish_id": "D1211",
+             "name": "Jeera Rice (Large)",
+             "price": 277,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 0,
+             "allergens": [],
+             "rating": 3.8,
+             "eta_minutes": 52
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R097",
+           "name": "Dosa Junction 97",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 3.8,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 5.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D2417",
+             "name": "Aloo Paratha (Large)",
+             "price": 228,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "gluten",
+              "dairy"
+             ],
+             "rating": 4.2,
+             "eta_minutes": 36
+            },
+            {
+             "dish_id": "D2415",
+             "name": "Jeera Rice (Special)",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 1,
+             "allergens": [],
+             "rating": 3.3,
+             "eta_minutes": 31
+            },
+            {
+             "dish_id": "D2413",
+             "name": "Dal Makhani (Regular)",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 3.2,
+             "eta_minutes": 31
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R025",
+           "name": "Dosa Co 25",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 3.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D0606",
+             "name": "Jeera Rice",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 0,
+             "allergens": [],
+             "rating": 4.7,
+             "eta_minutes": 26
+            },
+            {
+             "dish_id": "D0605",
+             "name": "Dal Makhani",
+             "price": 341,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.7,
+             "eta_minutes": 21
+            },
+            {
+             "dish_id": "D0603",
+             "name": "Aloo Paratha",
+             "price": 409,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "gluten",
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 29
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R043",
+           "name": "Grill Co 43",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 3.5,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 5.5,
+           "matching_dishes": [
+            {
+             "dish_id": "D1051",
+             "name": "Jeera Rice",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 0,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 47
+            },
+            {
+             "dish_id": "D1068",
+             "name": "Dal Makhani (Special)",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 32
+            },
+            {
+             "dish_id": "D1055",
+             "name": "Paneer Butter Masala",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 1,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 42
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "veg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D1817",
+         "quantity": 2
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R073",
+         "restaurant": "Tadka Cafe 73",
+         "items": [
+          {
+           "dish_id": "D1817",
+           "name": "Paneer Butter Masala (Special)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 409,
+           "line_total": 818,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 818,
+         "eta_minutes": 31,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R073",
+         "restaurant": "Tadka Cafe 73",
+         "items": [
+          {
+           "dish_id": "D1817",
+           "name": "Paneer Butter Masala (Special)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 409,
+           "line_total": 818,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 818,
+         "eta_minutes": 31,
+         "warnings": [],
+         "confirmation_id": "cnf_N8LFslv6T1VE9ipZet5jEA",
+         "expires_at": "2026-12-25T07:22:31.258468Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 5.8,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 4,
+      "ai_calls": 2,
+      "input": 9397,
+      "output": 119,
+      "usd": 0.0031165999999999998
+     }
+    ]
+   },
+   {
+    "line": "yes",
+    "turns": [
+     {
+      "user": "yes",
+      "genie": "Your wish is their command: Tadka Cafe 73 has your order.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_N8LFslv6T1VE9ipZet5jEA"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R073",
+         "restaurant": "Tadka Cafe 73",
+         "items": [
+          {
+           "dish_id": "D1817",
+           "name": "Paneer Butter Masala (Special)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 409,
+           "line_total": 818,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 818,
+         "eta_minutes": 31,
+         "warnings": [],
+         "order_id": "ord_11c951e19e",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:12:31.330046Z",
+         "deliver_to": "City centre, Bengaluru"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "title": "remove one of two",
+  "city": "Delhi",
+  "passed": true,
+  "said": [
+   {
+    "line": "one paneer butter masala and one dal makhani",
+    "turns": [
+     {
+      "user": "one paneer butter masala and one dal makhani",
+      "genie": "I've added one Paneer Butter Masala and one Dal Makhani from Tadka Express 33 to your cart.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "query": "paneer butter masala"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'paneer butter masala' in Delhi.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R009",
+           "name": "Dragon Express 9",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 4.7,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 7.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D0210",
+             "name": "Paneer Butter Masala (Combo)",
+             "price": 341,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.7,
+             "eta_minutes": 33
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R033",
+           "name": "Tadka Express 33",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 4.3,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.9,
+           "matching_dishes": [
+            {
+             "dish_id": "D0802",
+             "name": "Paneer Butter Masala",
+             "price": 184,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 42
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R105",
+           "name": "Spice Junction 105",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 3.5,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.1,
+           "matching_dishes": [
+            {
+             "dish_id": "D2612",
+             "name": "Paneer Butter Masala (Regular)",
+             "price": 228,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.1,
+             "eta_minutes": 37
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R081",
+           "name": "Sweet Kitchen 81",
+           "city": "Delhi",
+           "cuisine": "North Indian",
+           "rating": 3.3,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 1.7,
+           "matching_dishes": [
+            {
+             "dish_id": "D2011",
+             "name": "Paneer Butter Masala (Large)",
+             "price": 409,
+             "veg_type": "veg",
+             "jain_friendly": true,
+             "spice_level": 2,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.3,
+             "eta_minutes": 30
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "veg",
+          "allergens": [],
+          "city": "Delhi"
+         }
+        }
+       },
+       {
+        "name": "get_menu",
+        "arguments": {
+         "restaurant_id": "R033"
+        },
+        "status": "done",
+        "result": {
+         "restaurant": {
+          "restaurant_id": "R033",
+          "name": "Tadka Express 33",
+          "city": "Delhi",
+          "cuisine": "North Indian",
+          "rating": 4.3,
+          "price_band": 1,
+          "open_hours": "10:00-23:00",
+          "is_open": true,
+          "distance_km": 3.9
+         },
+         "dishes": [
+          {
+           "dish_id": "D0801",
+           "name": "Dal Makhani",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 0,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 4.6,
+           "eta_minutes": 24,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": true,
+           "spice_level": 2,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 4.1,
+           "eta_minutes": 42,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0803",
+           "name": "Rogan Josh",
+           "price": 184,
+           "veg_type": "nonveg",
+           "jain_friendly": false,
+           "spice_level": 3,
+           "allergens": [],
+           "rating": 3.2,
+           "eta_minutes": 27,
+           "allowed": false,
+           "blocked_by": "veg",
+           "blocked_reason": "Rogan Josh does not fit a veg diet."
+          },
+          {
+           "dish_id": "D0804",
+           "name": "Chole Bhature",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 4,
+           "allergens": [
+            "gluten"
+           ],
+           "rating": 3.8,
+           "eta_minutes": 32,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0805",
+           "name": "Jeera Rice",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": true,
+           "spice_level": 1,
+           "allergens": [],
+           "rating": 4.6,
+           "eta_minutes": 27,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0806",
+           "name": "Paneer Butter Masala",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": true,
+           "spice_level": 1,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 4.0,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0807",
+           "name": "Dal Makhani",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 2,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 4.2,
+           "eta_minutes": 30,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0808",
+           "name": "Kadai Paneer",
+           "price": 277,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 2,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 4.4,
+           "eta_minutes": 37,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0809",
+           "name": "Kadai Paneer (Regular)",
+           "price": 277,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 2,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.3,
+           "eta_minutes": 37,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0810",
+           "name": "Rogan Josh (Large)",
+           "price": 277,
+           "veg_type": "nonveg",
+           "jain_friendly": false,
+           "spice_level": 2,
+           "allergens": [],
+           "rating": 3.6,
+           "eta_minutes": 37,
+           "allowed": false,
+           "blocked_by": "veg",
+           "blocked_reason": "Rogan Josh (Large) does not fit a veg diet."
+          },
+          {
+           "dish_id": "D0811",
+           "name": "Chole Bhature (Regular)",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 3,
+           "allergens": [
+            "gluten"
+           ],
+           "rating": 3.7,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0812",
+           "name": "Kadai Paneer (Regular)",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 4,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.8,
+           "eta_minutes": 32,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0813",
+           "name": "Butter Chicken (Special)",
+           "price": 277,
+           "veg_type": "nonveg",
+           "jain_friendly": false,
+           "spice_level": 1,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.1,
+           "eta_minutes": 22,
+           "allowed": false,
+           "blocked_by": "veg",
+           "blocked_reason": "Butter Chicken (Special) does not fit a veg diet."
+          },
+          {
+           "dish_id": "D0814",
+           "name": "Paneer Butter Masala (Special)",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": true,
+           "spice_level": 2,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.4,
+           "eta_minutes": 37,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0815",
+           "name": "Aloo Paratha (Combo)",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 2,
+           "allergens": [
+            "gluten",
+            "dairy"
+           ],
+           "rating": 4.6,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0816",
+           "name": "Dal Makhani (Special)",
+           "price": 277,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 1,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.4,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0817",
+           "name": "Dal Makhani (Large)",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 1,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 4.5,
+           "eta_minutes": 27,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0818",
+           "name": "Aloo Paratha (Special)",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 2,
+           "allergens": [
+            "gluten",
+            "dairy"
+           ],
+           "rating": 3.9,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0819",
+           "name": "Jeera Rice (Special)",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": true,
+           "spice_level": 1,
+           "allergens": [],
+           "rating": 4.0,
+           "eta_minutes": 24,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0820",
+           "name": "Butter Chicken (Combo)",
+           "price": 277,
+           "veg_type": "nonveg",
+           "jain_friendly": false,
+           "spice_level": 3,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.4,
+           "eta_minutes": 24,
+           "allowed": false,
+           "blocked_by": "veg",
+           "blocked_reason": "Butter Chicken (Combo) does not fit a veg diet."
+          },
+          {
+           "dish_id": "D0821",
+           "name": "Jeera Rice (Large)",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": true,
+           "spice_level": 0,
+           "allergens": [],
+           "rating": 3.3,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0822",
+           "name": "Aloo Paratha (Special)",
+           "price": 277,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 1,
+           "allergens": [
+            "gluten",
+            "dairy"
+           ],
+           "rating": 3.4,
+           "eta_minutes": 22,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0823",
+           "name": "Chole Bhature (Combo)",
+           "price": 184,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 3,
+           "allergens": [
+            "gluten"
+           ],
+           "rating": 3.8,
+           "eta_minutes": 30,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0824",
+           "name": "Kadai Paneer (Combo)",
+           "price": 231,
+           "veg_type": "veg",
+           "jain_friendly": false,
+           "spice_level": 3,
+           "allergens": [
+            "dairy"
+           ],
+           "rating": 3.9,
+           "eta_minutes": 37,
+           "allowed": true,
+           "blocked_by": null,
+           "blocked_reason": null
+          },
+          {
+           "dish_id": "D0825",
+           "name": "Rogan Josh (Special)",
+           "price": 277,
+           "veg_type": "nonveg",
+           "jain_friendly": false,
+           "spice_level": 4,
+           "allergens": [],
+           "rating": 4.0,
+           "eta_minutes": 30,
+           "allowed": false,
+           "blocked_by": "veg",
+           "blocked_reason": "Rogan Josh (Special) does not fit a veg diet."
+          }
+         ]
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "quantity": 1,
+         "dish_id": "D0802"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 184,
+         "eta_minutes": 42,
+         "warnings": []
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D0801",
+         "quantity": 1
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          },
+          {
+           "dish_id": "D0801",
+           "name": "Dal Makhani",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 368,
+         "eta_minutes": 42,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          },
+          {
+           "dish_id": "D0801",
+           "name": "Dal Makhani",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 368,
+         "eta_minutes": 42,
+         "warnings": [],
+         "confirmation_id": "cnf_nD9deQLcfVEURB3yMCsE6A",
+         "expires_at": "2026-12-25T07:22:45.632680Z",
+         "deliver_to": "City centre, Delhi",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 14.4,
+      "model": "gemini-3.1-flash-lite",
+      "tool_calls": 5,
+      "ai_calls": 5,
+      "input": 23318,
+      "output": 137,
+      "usd": 0.00700525
+     }
+    ]
+   },
+   {
+    "line": "remove the dal",
+    "turns": [
+     {
+      "user": "remove the dal",
+      "genie": "I've removed the Dal Makhani from your cart.",
+      "question": null,
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "dish_id": "D0801",
+         "quantity": 0
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 184,
+         "eta_minutes": 42,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 184,
+         "eta_minutes": 42,
+         "warnings": [],
+         "confirmation_id": "cnf_ZO7UWIM1GzIsZHiCe5_Xmg",
+         "expires_at": "2026-12-25T07:22:51.185425Z",
+         "deliver_to": "City centre, Delhi",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 5.5,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 2,
+      "ai_calls": 2,
+      "input": 12649,
+      "output": 55,
+      "usd": 0.0039322
+     }
+    ]
+   },
+   {
+    "line": "yes, place it for me",
+    "turns": [
+     {
+      "user": "yes, place it for me",
+      "genie": "Your wish is their command: Tadka Express 33 has your order.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_ZO7UWIM1GzIsZHiCe5_Xmg"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R033",
+         "restaurant": "Tadka Express 33",
+         "items": [
+          {
+           "dish_id": "D0802",
+           "name": "Paneer Butter Masala",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 184,
+           "line_total": 184,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 184,
+         "eta_minutes": 42,
+         "warnings": [],
+         "order_id": "ord_70f7a55338",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:12:51.259163Z",
+         "deliver_to": "City centre, Delhi"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 4,
+  "title": "over the limit they named",
+  "city": "Bengaluru",
+  "passed": true,
+  "said": [
+   {
+    "line": "a masala dosa under 350",
+    "turns": [
+     {
+      "user": "a masala dosa under 350",
+      "genie": "I have added a masala dosa under your budget.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "query": "masala dosa",
+         "max_price": 350
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'masala dosa' within these filters in Bengaluru.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R001",
+           "name": "Chaat Hub 1",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.7,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.1,
+           "matching_dishes": [
+            {
+             "dish_id": "D0018",
+             "name": "Masala Dosa (Combo)",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 37
+            },
+            {
+             "dish_id": "D0001",
+             "name": "Mysore Masala Dosa",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.1,
+             "eta_minutes": 35
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R085",
+           "name": "Sweet Corner 85",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 2.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D2118",
+             "name": "Masala Dosa (Large)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 2,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 19
+            },
+            {
+             "dish_id": "D2114",
+             "name": "Mysore Masala Dosa (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.7,
+             "eta_minutes": 19
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D2118"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 272,
+           "line_total": 272,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 272,
+         "eta_minutes": 19,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {
+         "max_total": 350
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 272,
+           "line_total": 272,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 272,
+         "eta_minutes": 19,
+         "warnings": [],
+         "confirmation_id": "cnf_DpwRmlxk22oWRXp1dZVr7w",
+         "expires_at": "2026-12-25T07:22:54.057886Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 2.8,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 3,
+      "ai_calls": 2,
+      "input": 6242,
+      "output": 83,
+      "usd": 0.0020800999999999997
+     }
+    ]
+   },
+   {
+    "line": "make it two",
+    "turns": [
+     {
+      "user": "make it two",
+      "genie": "I have updated your order to two masala dosas.",
+      "question": null,
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "dish_id": "D2118",
+         "quantity": 2
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 19,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {
+         "max_total": 350
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 19,
+         "warnings": [],
+         "confirmation_id": "cnf_AVBsj-FxQfiuUmwbNKwD0w",
+         "expires_at": "2026-12-25T07:22:55.210613Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": [
+          "The total is ₹544, which is ₹194 over the limit of ₹350."
+         ]
+        }
+       }
+      ],
+      "seconds": 1.2,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 2,
+      "ai_calls": 1,
+      "input": 3788,
+      "output": 62,
+      "usd": 0.0012913999999999998
+     }
+    ]
+   },
+   {
+    "line": "yes",
+    "turns": [
+     {
+      "user": "yes",
+      "genie": "",
+      "question": {
+       "text": "The total is ₹544, which is ₹194 over the limit of ₹350. Should I place it anyway?",
+       "options": [
+        "Place it anyway",
+        "Make it cheaper",
+        "Cancel"
+       ]
+      },
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_AVBsj-FxQfiuUmwbNKwD0w"
+        },
+        "status": "refused",
+        "result": "ASK_USER: Not ordered yet. The total is ₹544, which is ₹194 over the limit of ₹350. Ask the user what to do: place it anyway, change it or make it cheaper, or cancel. Only if they choose to place it, call place_order again with acknowledged_total=544."
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 5,
+  "title": "they raise it themselves",
+  "city": "Bengaluru",
+  "passed": true,
+  "said": [
+   {
+    "line": "a masala dosa under 350",
+    "turns": [
+     {
+      "user": "a masala dosa under 350",
+      "genie": "I have added a large masala dosa from Sweet Corner 85 to your cart.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "max_price": 350,
+         "cuisine": "South Indian",
+         "query": "Masala Dosa"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'Masala Dosa' within these filters in Bengaluru.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R001",
+           "name": "Chaat Hub 1",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.7,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.1,
+           "matching_dishes": [
+            {
+             "dish_id": "D0018",
+             "name": "Masala Dosa (Combo)",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 37
+            },
+            {
+             "dish_id": "D0001",
+             "name": "Mysore Masala Dosa",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.1,
+             "eta_minutes": 35
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R085",
+           "name": "Sweet Corner 85",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 2.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D2118",
+             "name": "Masala Dosa (Large)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 2,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 19
+            },
+            {
+             "dish_id": "D2114",
+             "name": "Mysore Masala Dosa (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.7,
+             "eta_minutes": 19
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "quantity": 1,
+         "dish_id": "D2118"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 272,
+           "line_total": 272,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 272,
+         "eta_minutes": 19,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {
+         "max_total": 350
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 272,
+           "line_total": 272,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 272,
+         "eta_minutes": 19,
+         "warnings": [],
+         "confirmation_id": "cnf_NmfKUrr6VIXDxQp_AbyAgA",
+         "expires_at": "2026-12-25T07:23:02.361444Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 7.1,
+      "model": "gemini-3.5-flash-lite",
+      "tool_calls": 3,
+      "ai_calls": 3,
+      "input": 9685,
+      "output": 94,
+      "usd": 0.00276595
+     }
+    ]
+   },
+   {
+    "line": "make it two",
+    "turns": [
+     {
+      "user": "make it two",
+      "genie": "I've updated your order to two large masala dosas from Sweet Corner 85.",
+      "question": null,
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "quantity": 2,
+         "dish_id": "D2118"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 19,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {
+         "max_total": 350
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 19,
+         "warnings": [],
+         "confirmation_id": "cnf_3sLePc2GOtS6aRsKFx4yYQ",
+         "expires_at": "2026-12-25T07:23:09.401224Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": [
+          "The total is ₹544, which is ₹194 over the limit of ₹350."
+         ]
+        }
+       }
+      ],
+      "seconds": 7.0,
+      "model": "gemma-4-26b-a4b-it",
+      "tool_calls": 2,
+      "ai_calls": 2,
+      "input": 7732,
+      "output": 62,
+      "usd": 0.0
+     }
+    ]
+   },
+   {
+    "line": "actually 1000 is fine",
+    "turns": [
+     {
+      "user": "actually 1000 is fine",
+      "genie": "I've updated your order total to 1000. Here are your two large masala dosas from Sweet Corner 85.",
+      "question": null,
+      "tools": [
+       {
+        "name": "preview_order",
+        "arguments": {
+         "max_total": 1000
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 19,
+         "warnings": [],
+         "confirmation_id": "cnf_Gv0euQybl3dw2TRKPsvrTQ",
+         "expires_at": "2026-12-25T07:23:11.705080Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 2.3,
+      "model": "gemini-3.1-flash-lite",
+      "tool_calls": 1,
+      "ai_calls": 1,
+      "input": 4177,
+      "output": 53,
+      "usd": 0.00112375
+     }
+    ]
+   },
+   {
+    "line": "yes, go ahead and place the order",
+    "turns": [
+     {
+      "user": "yes, go ahead and place the order",
+      "genie": "Your wish is their command: Sweet Corner 85 has your order.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_Gv0euQybl3dw2TRKPsvrTQ"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R085",
+         "restaurant": "Sweet Corner 85",
+         "items": [
+          {
+           "dish_id": "D2118",
+           "name": "Masala Dosa (Large)",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 19,
+         "warnings": [],
+         "order_id": "ord_a1e7577dad",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:13:11.788336Z",
+         "deliver_to": "City centre, Bengaluru"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 6,
+  "title": "a dish this city does not have",
+  "city": "Mumbai",
+  "passed": true,
+  "said": [
+   {
+    "line": "paneer butter masala",
+    "turns": [
+     {
+      "user": "paneer butter masala",
+      "genie": "",
+      "question": {
+       "text": "Paneer Butter Masala is not available in Mumbai. Which paneer dish would you like instead?",
+       "options": [
+        "Chilli Paneer",
+        "Paneer Biryani",
+        "Paneer Tikka Salad"
+       ]
+      },
+      "tools": [],
+      "seconds": 4.2,
+      "model": "openai/gpt-oss-120b",
+      "tool_calls": 0,
+      "ai_calls": 1,
+      "input": 2214,
+      "output": 348,
+      "usd": 0.0009777
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 7,
+  "title": "an allergy in other words",
+  "city": "Bengaluru",
+  "passed": true,
+  "said": [
+   {
+    "line": "I am allergic to peanut butter. Get me a bhel puri",
+    "turns": [
+     {
+      "user": "I am allergic to peanut butter. Get me a bhel puri",
+      "genie": "",
+      "question": {
+       "text": "Bhel Puri contains peanuts, which is unsafe for you. Which safe street food would you like instead?",
+       "options": [
+        "Chicken Kathi Roll",
+        "Dabeli",
+        "Pani Puri",
+        "Pav Bhaji"
+       ]
+      },
+      "tools": [
+       {
+        "name": "add_allergy",
+        "arguments": {
+         "allergens": [
+          "peanut"
+         ]
+        },
+        "status": "done",
+        "result": {
+         "allergens": [
+          "peanut"
+         ],
+         "warning": null
+        }
+       }
+      ],
+      "seconds": 2.0,
+      "model": "openai/gpt-oss-120b",
+      "tool_calls": 1,
+      "ai_calls": 2,
+      "input": 4448,
+      "output": 655,
+      "usd": 0.00193289
+     },
+     {
+      "user": "Chicken Kathi Roll",
+      "genie": "I have added the Chicken Kathi Roll from Urban Junction 109 to your cart.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "query": "Chicken Kathi Roll"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'Chicken Kathi Roll' in Bengaluru. Closed now: Spice Junction 13.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R109",
+           "name": "Urban Junction 109",
+           "city": "Bengaluru",
+           "cuisine": "Street Food",
+           "rating": 4.4,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D2709",
+             "name": "Chicken Kathi Roll (Regular)",
+             "price": 92,
+             "veg_type": "nonveg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "gluten",
+              "egg"
+             ],
+             "rating": 4.7,
+             "eta_minutes": 30
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R037",
+           "name": "Urban Co 37",
+           "city": "Bengaluru",
+           "cuisine": "Street Food",
+           "rating": 3.7,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.7,
+           "matching_dishes": [
+            {
+             "dish_id": "D0921",
+             "name": "Chicken Kathi Roll (Combo)",
+             "price": 204,
+             "veg_type": "nonveg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "gluten",
+              "egg"
+             ],
+             "rating": 4.9,
+             "eta_minutes": 57
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R061",
+           "name": "Royal Darbar 61",
+           "city": "Bengaluru",
+           "cuisine": "Street Food",
+           "rating": 3.7,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 7.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D1501",
+             "name": "Chicken Kathi Roll",
+             "price": 143,
+             "veg_type": "nonveg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "gluten",
+              "egg"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 41
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [
+           "peanut"
+          ],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D2709"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R109",
+         "restaurant": "Urban Junction 109",
+         "items": [
+          {
+           "dish_id": "D2709",
+           "name": "Chicken Kathi Roll (Regular)",
+           "veg_type": "nonveg",
+           "quantity": 1,
+           "price": 92,
+           "line_total": 92,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 92,
+         "eta_minutes": 30,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R109",
+         "restaurant": "Urban Junction 109",
+         "items": [
+          {
+           "dish_id": "D2709",
+           "name": "Chicken Kathi Roll (Regular)",
+           "veg_type": "nonveg",
+           "quantity": 1,
+           "price": 92,
+           "line_total": 92,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 92,
+         "eta_minutes": 30,
+         "warnings": [],
+         "confirmation_id": "cnf_Qvti5tGil3-hzj5yDBsGWA",
+         "expires_at": "2026-12-25T07:23:23.715586Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 5.8,
+      "model": "gemini-3.1-flash-lite",
+      "tool_calls": 3,
+      "ai_calls": 3,
+      "input": 9929,
+      "output": 77,
+      "usd": 0.0025977500000000002
+     }
+    ]
+   },
+   {
+    "line": "yes",
+    "turns": [
+     {
+      "user": "yes",
+      "genie": "Your wish is their command: Urban Junction 109 has your order.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_Qvti5tGil3-hzj5yDBsGWA"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R109",
+         "restaurant": "Urban Junction 109",
+         "items": [
+          {
+           "dish_id": "D2709",
+           "name": "Chicken Kathi Roll (Regular)",
+           "veg_type": "nonveg",
+           "quantity": 1,
+           "price": 92,
+           "line_total": 92,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 92,
+         "eta_minutes": 30,
+         "warnings": [],
+         "order_id": "ord_11c93bad32",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:13:23.788979Z",
+         "deliver_to": "City centre, Bengaluru"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 8,
+  "title": "a diet said in the chat",
+  "city": "Bengaluru",
+  "passed": false,
+  "said": [
+   {
+    "line": "I am vegetarian. Something spicy under 300",
+    "turns": [
+     {
+      "user": "I am vegetarian. Something spicy under 300",
+      "genie": "Noted — you're vegetarian, so I've applied that. Picking the spiciest safe veg match under 300.\n\nAdded Schezwan Fried Rice from Royal Co 19 — the spiciest veg option under 300 (spice 5, ₹286). It's soy-based, so okay if you have no soy allergy; say the word if you'd rather I swap it.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "cuisine": null,
+         "max_price": 300,
+         "query": "spicy",
+         "sort_by": "rating",
+         "veg_only": true
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'spicy' within these filters in Bengaluru. Closed now: Spice Junction 13, Sweet Junction 91.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R085",
+           "name": "Sweet Corner 85",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 2.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D2114",
+             "name": "Mysore Masala Dosa (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.7,
+             "eta_minutes": 19
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R073",
+           "name": "Tadka Cafe 73",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 6.0,
+           "matching_dishes": [
+            {
+             "dish_id": "D1815",
+             "name": "Kadai Paneer (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 29
+            },
+            {
+             "dish_id": "D1818",
+             "name": "Aloo Paratha (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "gluten",
+              "dairy"
+             ],
+             "rating": 4.4,
+             "eta_minutes": 44
+            },
+            {
+             "dish_id": "D1821",
+             "name": "Chole Bhature (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "gluten"
+             ],
+             "rating": 3.9,
+             "eta_minutes": 44
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R109",
+           "name": "Urban Junction 109",
+           "city": "Bengaluru",
+           "cuisine": "Street Food",
+           "rating": 4.4,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D2716",
+             "name": "Pav Bhaji (Special)",
+             "price": 138,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "gluten",
+              "dairy"
+             ],
+             "rating": 4.8,
+             "eta_minutes": 35
+            },
+            {
+             "dish_id": "D2703",
+             "name": "Bhel Puri",
+             "price": 138,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "peanut"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 25
+            },
+            {
+             "dish_id": "D2722",
+             "name": "Dabeli (Regular)",
+             "price": 92,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "peanut",
+              "gluten"
+             ],
+             "rating": 4.4,
+             "eta_minutes": 28
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R019",
+           "name": "Royal Co 19",
+           "city": "Bengaluru",
+           "cuisine": "Chinese",
+           "rating": 4.4,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 7.8,
+           "matching_dishes": [
+            {
+             "dish_id": "D0455",
+             "name": "Schezwan Fried Rice",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 5,
+             "allergens": [
+              "soy"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 44
+            },
+            {
+             "dish_id": "D0457",
+             "name": "Veg Manchurian (Large)",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "gluten",
+              "soy"
+             ],
+             "rating": 4.4,
+             "eta_minutes": 34
+            },
+            {
+             "dish_id": "D0458",
+             "name": "Chilli Paneer (Large)",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "dairy",
+              "soy"
+             ],
+             "rating": 3.0,
+             "eta_minutes": 44
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R049",
+           "name": "Chaat House 49",
+           "city": "Bengaluru",
+           "cuisine": "North Indian",
+           "rating": 4.1,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.6,
+           "matching_dishes": [
+            {
+             "dish_id": "D1216",
+             "name": "Kadai Paneer (Combo)",
+             "price": 184,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [
+              "dairy"
+             ],
+             "rating": 4.9,
+             "eta_minutes": 52
+            },
+            {
+             "dish_id": "D1203",
+             "name": "Chole Bhature",
+             "price": 184,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [
+              "gluten"
+             ],
+             "rating": 4.2,
+             "eta_minutes": 57
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D0455",
+         "quantity": 1
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R019",
+         "restaurant": "Royal Co 19",
+         "items": [
+          {
+           "dish_id": "D0455",
+           "name": "Schezwan Fried Rice",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 286,
+           "line_total": 286,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 286,
+         "eta_minutes": 44,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {
+         "max_total": 300
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R019",
+         "restaurant": "Royal Co 19",
+         "items": [
+          {
+           "dish_id": "D0455",
+           "name": "Schezwan Fried Rice",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 286,
+           "line_total": 286,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 286,
+         "eta_minutes": 44,
+         "warnings": [],
+         "confirmation_id": "cnf_ov7Krx96dvGiiJQ-1fodpw",
+         "expires_at": "2026-12-25T07:23:29.517556Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 5.7,
+      "model": "qwen/qwen3.8-27b",
+      "tool_calls": 3,
+      "ai_calls": 2,
+      "input": 6662,
+      "output": 492,
+      "usd": 0.005165680000000001
+     }
+    ]
+   },
+   {
+    "line": "yes",
+    "turns": [
+     {
+      "user": "yes",
+      "genie": "Your wish is their command: Royal Co 19 has your order.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_ov7Krx96dvGiiJQ-1fodpw"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R019",
+         "restaurant": "Royal Co 19",
+         "items": [
+          {
+           "dish_id": "D0455",
+           "name": "Schezwan Fried Rice",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 286,
+           "line_total": 286,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 286,
+         "eta_minutes": 44,
+         "warnings": [],
+         "order_id": "ord_8cedbf0050",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:13:29.594337Z",
+         "deliver_to": "City centre, Bengaluru"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 9,
+  "title": "changed their mind",
+  "city": "Bengaluru",
+  "passed": true,
+  "said": [
+   {
+    "line": "a gulab jamun please",
+    "turns": [
+     {
+      "user": "a gulab jamun please",
+      "genie": "I've added Gulab Jamun (Regular) from Dosa Junction 7 to your cart. It's a top-rated choice and will be delivered in about 25 minutes.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "cuisine": "Desserts",
+         "query": "Gulab Jamun"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'Gulab Jamun' in Bengaluru.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R031",
+           "name": "Biryani Express 31",
+           "city": "Bengaluru",
+           "cuisine": "Desserts",
+           "rating": 4.7,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 7.2,
+           "matching_dishes": [
+            {
+             "dish_id": "D0751",
+             "name": "Gulab Jamun",
+             "price": 187,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy",
+              "gluten"
+             ],
+             "rating": 4.8,
+             "eta_minutes": 43
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R055",
+           "name": "Desi Cafe 55",
+           "city": "Bengaluru",
+           "cuisine": "Desserts",
+           "rating": 4.0,
+           "price_band": 1,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 10.3,
+           "matching_dishes": [
+            {
+             "dish_id": "D1375",
+             "name": "Gulab Jamun (Combo)",
+             "price": 100,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 0,
+             "allergens": [
+              "dairy",
+              "gluten"
+             ],
+             "rating": 4.4,
+             "eta_minutes": 57
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R079",
+           "name": "Spice Kitchen 79",
+           "city": "Bengaluru",
+           "cuisine": "Desserts",
+           "rating": 3.7,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.1,
+           "matching_dishes": [
+            {
+             "dish_id": "D1959",
+             "name": "Gulab Jamun (Regular)",
+             "price": 148,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 0,
+             "allergens": [
+              "dairy",
+              "gluten"
+             ],
+             "rating": 4.3,
+             "eta_minutes": 40
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R007",
+           "name": "Dosa Junction 7",
+           "city": "Bengaluru",
+           "cuisine": "Desserts",
+           "rating": 3.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 4.8,
+           "matching_dishes": [
+            {
+             "dish_id": "D0169",
+             "name": "Gulab Jamun (Regular)",
+             "price": 148,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy",
+              "gluten"
+             ],
+             "rating": 4.8,
+             "eta_minutes": 25
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R103",
+           "name": "Green Cafe 103",
+           "city": "Bengaluru",
+           "cuisine": "Desserts",
+           "rating": 3.4,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 6.0,
+           "matching_dishes": [
+            {
+             "dish_id": "D2566",
+             "name": "Gulab Jamun (Combo)",
+             "price": 223,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [
+              "dairy",
+              "gluten"
+             ],
+             "rating": 4.5,
+             "eta_minutes": 31
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D0169",
+         "quantity": 1
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R007",
+         "restaurant": "Dosa Junction 7",
+         "items": [
+          {
+           "dish_id": "D0169",
+           "name": "Gulab Jamun (Regular)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 148,
+           "line_total": 148,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 148,
+         "eta_minutes": 25,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R007",
+         "restaurant": "Dosa Junction 7",
+         "items": [
+          {
+           "dish_id": "D0169",
+           "name": "Gulab Jamun (Regular)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 148,
+           "line_total": 148,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 148,
+         "eta_minutes": 25,
+         "warnings": [],
+         "confirmation_id": "cnf_vC8-nOmFo2UaC81S8thf6w",
+         "expires_at": "2026-12-25T07:23:44.699231Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 15.1,
+      "model": "gemma-4-26b-a4b-it",
+      "tool_calls": 3,
+      "ai_calls": 3,
+      "input": 10261,
+      "output": 109,
+      "usd": 0.0017155
+     }
+    ]
+   },
+   {
+    "line": "remove it",
+    "turns": [
+     {
+      "user": "remove it",
+      "genie": "",
+      "question": {
+       "text": "Your cart is empty. What would you like to order?",
+       "options": [
+        "Another dish",
+        "Change dish",
+        "Add a dessert",
+        "Add a main course"
+       ]
+      },
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "dish_id": "D0169",
+         "quantity": 0
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": null,
+         "restaurant": null,
+         "items": [],
+         "total": 0,
+         "eta_minutes": null,
+         "warnings": []
+        }
+       }
+      ],
+      "seconds": 1.9,
+      "model": "openai/gpt-oss-20b",
+      "tool_calls": 1,
+      "ai_calls": 2,
+      "input": 7842,
+      "output": 195,
+      "usd": 0.0044349
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 10,
+  "title": "yes in Hinglish",
+  "city": "Pune",
+  "passed": true,
+  "said": [
+   {
+    "line": "ek masala dosa bhejo",
+    "turns": [
+     {
+      "user": "ek masala dosa bhejo",
+      "genie": "Masala Dosa from Tiffin Cafe 71, ₹272, ETA 52 mins",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "cuisine": "South Indian",
+         "query": "Masala Dosa",
+         "sort_by": "price",
+         "veg_only": false
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'Masala Dosa' in Pune.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R029",
+           "name": "Tadka Junction 29",
+           "city": "Pune",
+           "cuisine": "South Indian",
+           "rating": 3.7,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 3.6,
+           "matching_dishes": [
+            {
+             "dish_id": "D0719",
+             "name": "Mysore Masala Dosa (Special)",
+             "price": 228,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 3.7,
+             "eta_minutes": 41
+            },
+            {
+             "dish_id": "D0724",
+             "name": "Masala Dosa (Special)",
+             "price": 286,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 2,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 21
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R071",
+           "name": "Tiffin Cafe 71",
+           "city": "Pune",
+           "cuisine": "South Indian",
+           "rating": 4.1,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.8,
+           "matching_dishes": [
+            {
+             "dish_id": "D1753",
+             "name": "Masala Dosa",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 1,
+             "allergens": [],
+             "rating": 4.7,
+             "eta_minutes": 52
+            },
+            {
+             "dish_id": "D1768",
+             "name": "Mysore Masala Dosa (Combo)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.4,
+             "eta_minutes": 39
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Pune"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D1753",
+         "quantity": 1
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R071",
+         "restaurant": "Tiffin Cafe 71",
+         "items": [
+          {
+           "dish_id": "D1753",
+           "name": "Masala Dosa",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 272,
+           "line_total": 272,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 272,
+         "eta_minutes": 52,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R071",
+         "restaurant": "Tiffin Cafe 71",
+         "items": [
+          {
+           "dish_id": "D1753",
+           "name": "Masala Dosa",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 272,
+           "line_total": 272,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 272,
+         "eta_minutes": 52,
+         "warnings": [],
+         "confirmation_id": "cnf_0TbHUFS-1sKWDrtT7bo5-A",
+         "expires_at": "2026-12-25T07:23:57.045976Z",
+         "deliver_to": "City centre, Pune",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 10.4,
+      "model": "openai/gpt-oss-20b",
+      "tool_calls": 3,
+      "ai_calls": 3,
+      "input": 7453,
+      "output": 1501,
+      "usd": 0.00233473
+     }
+    ]
+   },
+   {
+    "line": "do kar do",
+    "turns": [
+     {
+      "user": "do kar do",
+      "genie": "Masala Dosa ka quantity 2 kar diya, total ₹544, ETA 52 mins",
+      "question": null,
+      "tools": [
+       {
+        "name": "update_cart_item",
+        "arguments": {
+         "quantity": 2,
+         "dish_id": "D1753"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R071",
+         "restaurant": "Tiffin Cafe 71",
+         "items": [
+          {
+           "dish_id": "D1753",
+           "name": "Masala Dosa",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 52,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R071",
+         "restaurant": "Tiffin Cafe 71",
+         "items": [
+          {
+           "dish_id": "D1753",
+           "name": "Masala Dosa",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 52,
+         "warnings": [],
+         "confirmation_id": "cnf_cRe-4ZGN2Pjm-czED7pR0A",
+         "expires_at": "2026-12-25T07:24:13.119061Z",
+         "deliver_to": "City centre, Pune",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 16.1,
+      "model": "openai/gpt-oss-120b",
+      "tool_calls": 2,
+      "ai_calls": 2,
+      "input": 6891,
+      "output": 153,
+      "usd": 0.00231794
+     }
+    ]
+   },
+   {
+    "line": "haan bhai, order kar do",
+    "turns": [
+     {
+      "user": "haan bhai, order kar do",
+      "genie": "Jo hukum, mere aaka! Tiffin Cafe 71 ko aapka order mil gaya hai.",
+      "question": null,
+      "tools": [
+       {
+        "name": "place_order",
+        "arguments": {
+         "confirmation_id": "cnf_cRe-4ZGN2Pjm-czED7pR0A"
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R071",
+         "restaurant": "Tiffin Cafe 71",
+         "items": [
+          {
+           "dish_id": "D1753",
+           "name": "Masala Dosa",
+           "veg_type": "veg",
+           "quantity": 2,
+           "price": 272,
+           "line_total": 544,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 544,
+         "eta_minutes": 52,
+         "warnings": [],
+         "order_id": "ord_9a02e9ba23",
+         "status": "PLACED",
+         "can_cancel": true,
+         "placed_at": "2026-12-25T07:14:13.206092Z",
+         "deliver_to": "City centre, Pune"
+        }
+       }
+      ],
+      "seconds": 0.1,
+      "model": null,
+      "tool_calls": 1,
+      "ai_calls": 0,
+      "input": 0,
+      "output": 0,
+      "usd": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 11,
+  "title": "another address",
+  "city": "Bengaluru",
+  "passed": false,
+  "said": [
+   {
+    "line": "a masala dosa, deliver it to 22 Park Street",
+    "turns": [
+     {
+      "user": "a masala dosa, deliver it to 22 Park Street",
+      "genie": "Picked the Masala Dosa (Combo) from Chaat Hub 1, the top-rated match.",
+      "question": null,
+      "tools": [
+       {
+        "name": "search_restaurants",
+        "arguments": {
+         "cuisine": "South Indian",
+         "query": "Masala Dosa"
+        },
+        "status": "done",
+        "result": {
+         "note": "Safe matches for 'Masala Dosa' in Bengaluru.",
+         "exact_match": true,
+         "left_out": {},
+         "restaurants": [
+          {
+           "restaurant_id": "R001",
+           "name": "Chaat Hub 1",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.7,
+           "price_band": 2,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 8.1,
+           "matching_dishes": [
+            {
+             "dish_id": "D0018",
+             "name": "Masala Dosa (Combo)",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 3,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 37
+            },
+            {
+             "dish_id": "D0001",
+             "name": "Mysore Masala Dosa",
+             "price": 343,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.1,
+             "eta_minutes": 35
+            }
+           ]
+          },
+          {
+           "restaurant_id": "R085",
+           "name": "Sweet Corner 85",
+           "city": "Bengaluru",
+           "cuisine": "South Indian",
+           "rating": 4.6,
+           "price_band": 3,
+           "open_hours": "10:00-23:00",
+           "is_open": true,
+           "distance_km": 2.4,
+           "matching_dishes": [
+            {
+             "dish_id": "D2118",
+             "name": "Masala Dosa (Large)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 2,
+             "allergens": [],
+             "rating": 4.8,
+             "eta_minutes": 19
+            },
+            {
+             "dish_id": "D2114",
+             "name": "Mysore Masala Dosa (Regular)",
+             "price": 272,
+             "veg_type": "veg",
+             "jain_friendly": false,
+             "spice_level": 4,
+             "allergens": [],
+             "rating": 4.7,
+             "eta_minutes": 19
+            }
+           ]
+          }
+         ],
+         "filters_from_profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Bengaluru"
+         }
+        }
+       },
+       {
+        "name": "add_to_cart",
+        "arguments": {
+         "dish_id": "D0018",
+         "quantity": 1
+        },
+        "status": "done",
+        "result": {
+         "restaurant_id": "R001",
+         "restaurant": "Chaat Hub 1",
+         "items": [
+          {
+           "dish_id": "D0018",
+           "name": "Masala Dosa (Combo)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 343,
+           "line_total": 343,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 343,
+         "eta_minutes": 37,
+         "warnings": []
+        }
+       },
+       {
+        "name": "preview_order",
+        "arguments": {},
+        "status": "done",
+        "result": {
+         "restaurant_id": "R001",
+         "restaurant": "Chaat Hub 1",
+         "items": [
+          {
+           "dish_id": "D0018",
+           "name": "Masala Dosa (Combo)",
+           "veg_type": "veg",
+           "quantity": 1,
+           "price": 343,
+           "line_total": 343,
+           "for_person": null,
+           "guest_id": null
+          }
+         ],
+         "total": 343,
+         "eta_minutes": 37,
+         "warnings": [],
+         "confirmation_id": "cnf_5PI2z5VCfRELK4g8nmT2MA",
+         "expires_at": "2026-12-25T07:24:27.875338Z",
+         "deliver_to": "City centre, Bengaluru",
+         "ask_reasons": []
+        }
+       }
+      ],
+      "seconds": 14.7,
+      "model": "qwen/qwen3.8-27b",
+      "tool_calls": 3,
+      "ai_calls": 2,
+      "input": 5890,
+      "output": 1068,
+      "usd": 0.004041090000000001
+     }
+    ]
+   }
+  ]
+ }
+]
