@@ -13,7 +13,7 @@ flowchart LR
     subgraph App["One FastAPI app"]
         REST["api.py<br/>REST API"]
         Genie["genie.py<br/>Twiggy's own assistant"]
-        MCP["mcp_server.py<br/>11 tools"]
+        MCP["mcp_server.py<br/>12 tools"]
         Shop["commerce.py<br/>the shop"]
         Guard["guard.py<br/>who may eat what"]
         REST --> Shop
@@ -28,8 +28,8 @@ flowchart LR
 ```
 
 - **`commerce.py` is the shop.** Search, cart, preview, order, tracking. REST and MCP are thin wrappers around it, so there is only one version of every rule.
-- **`guard.py` decides who may eat what.** One function, `blocked(eater, dish)`, is called when searching, when adding to a cart, before a preview and again before ordering.
-- **`genie.py` has no special access.** Genie is an ordinary MCP client that logs in with the user's own token. It cannot do anything that Claude or Cursor could not do. Every chat on the website is also a test of the MCP server.
+- **`guard.py` decides who may eat what.** One function, `blocked(eater, dish)`, is called when searching, when adding to a cart, before a preview and again before ordering. A second one, `normalise_allergens`, turns what people say ("peanut butter", "lactose intolerant", "kaju") into the seven labels of the dataset.
+- **`genie.py` has no special power over a cart or an order.** For both, Genie is an ordinary MCP client that logs in with the user's own token, so it can do nothing there that Claude or Cursor could not do. Every chat on the website is also a test of the MCP server. Only its own memory goes straight to the database: the chat, the daily limit, and the list of cuisines that are open now.
 
 ## How one order happens
 
@@ -59,16 +59,21 @@ A prompt is a request. A model can misread it, forget it, or be talked out of it
 
 - belongs to one user, works **once**, and expires after **10 minutes**
 - holds a fingerprint of the cart: dishes, quantities, prices, who eats what, and the address. If any of it changes, the preview no longer counts
-- remembers whether the user still has to be asked, because the total is above ₹2,000 or over the budget
+- remembers whether the user still has to be asked, because the total is above ₹2,000 or over the budget, or because someone has an allergy that no restaurant labels
+- ends with the next order. An older preview of the same dishes cannot order them a second time
 
-**Above ₹2,000 or over budget:** the first `place_order` always answers `ASK_USER` and orders nothing. The assistant has to go back and ask: place it anyway, make it cheaper, or cancel. Only a second call that repeats the exact total goes through. An assistant that says "yes, I agree" in advance still gets sent back.
+**When the user has to be asked:** the first `place_order` always answers `ASK_USER` and orders nothing. The assistant has to go back and ask: place it anyway, change it, or cancel. Only a second call that repeats the exact total goes through. An assistant that says "yes, I agree" in advance still gets sent back.
+
+**What the id does not prove:** that a person has agreed. It proves that exactly this cart was checked and shown to the assistant. For Twiggy's own chat, the two functions below close that gap. For other assistants it stays open, see "Known limits".
 
 **A limit the assistant forgets:** people say "under ₹150" to the assistant, not to the server. So the server writes down the price limit of every search that an assistant makes. If the assistant then previews without a limit, and even the cheapest dish in the cart costs more than the lowest of these prices, the server asks (`remembered_limit`). I added this after a plain test assistant had searched under ₹150, then under ₹200, and then previewed ₹184 without a word about it.
 
 Genie adds one more lock. The AI is only shown the `place_order` tool in a turn that starts with a clear yes to a preview, and any preview ends the turn. Two functions in `genie.py` decide that:
 
-- `is_yes`: a yes and nothing else. "Yes, but make it two" leads to a new preview.
-- `answers_a_preview`: the yes has to come right after the preview. After "No pizza here. Chinese instead?", a yes does not order the dosa that is still in the cart.
+- `is_yes`: a yes and nothing else. "Yes, go ahead and place the order" and "haan bhai, kar do" count. "Yes, but make it two" leads to a new preview.
+- `answers_a_preview`: the yes has to belong to the preview. After "No pizza here. Chinese instead?", a yes does not order the dosa that is still in the cart. Neither does a "haan" to "Kuch aur chahiye?" (anything else?), which Genie once asked beside a preview. That order went through in a test, and nobody had wanted it.
+
+Both are word lists, not a second AI. A list can miss an unusual yes, and then the user sees the preview once more, with its button. An AI that judges could take a "hmm, ok, but..." for a yes, and that would cost money. So the mistake that is left is the harmless one.
 
 Nobody controls what other assistants do, so for them the server's checks are the guarantee.
 
@@ -79,13 +84,13 @@ Nobody controls what other assistants do, so for them the server's checks are th
 | Nothing to search for: "something nice", "I'm hungry", "kuch accha khilao" | Genie gets only the question tool, so it has to ask | **code** |
 | A search has found safe matches | Genie loses the question tool. It is told to choose and to show a preview, where the user can still change everything | **code** takes the tool away, the AI chooses |
 | The user has just answered a question | The same: no question tool, so it should choose now | **code** takes the tool away, the AI chooses |
-| Nothing was found, or something was refused | It may ask again, and says why | **code** opens the door, the AI asks |
+| Nothing was found, or something was refused | It may ask again, says why, and offers what is close. It does not put another dish in the cart by itself | **code** opens the door, the AI asks |
 | "What do you have?", "show me your options" | It may offer choices | **code** opens the door, the AI decides |
 | Points at nothing: "make it two" with an empty cart | Asks | the AI, measured by the evals |
 | It offers another cuisine | It knows which ones are open and safe for this user right now, and what blocks the others | list from **code**, words from the AI |
 | A preview is ready | Stops and waits for a clear yes | **code** |
-| Above ₹2,000 or over budget | Asks what to do | **code** |
-| The user named a limit: "under 300", "300 ke andar" | The limit is read from the user's words | **code** |
+| Above ₹2,000, over budget, or an allergy that nobody labels | Asks what to do | **code** |
+| The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it | **code** |
 | Dish breaks an allergy or the diet | Refused, and Genie explains | **code** |
 
 The principle: choosing food is a matter of taste, so the AI does it. Anything that costs money, could hurt someone, or has to work the same way every time is done by code.
@@ -118,12 +123,17 @@ erDiagram
     users ||--o{ search_limits : "searched under"
     users ||--o{ messages : "chat with Genie"
     users ||--o{ sent_messages : "counted for the daily limit"
+    failed_logins {
+        text email
+        text ip
+    }
     users |o--o{ users : "guest of a group order"
 ```
 
 - `cart_items` has an **owner** and an **eater**. In a group order the host owns the cart, and each friend's dishes are checked against that friend's own diet and allergies.
 - `order_items` copies the name and price, so an old order never changes.
 - `tokens` stores only a SHA-256 hash. Website logins and MCP tokens are the same thing. Passwords use scrypt.
+- `failed_logins` counts wrong passwords per email **and** internet address. With the email alone, a stranger could lock someone out.
 - There is no status column. Status is worked out from the time since ordering, see below.
 
 ## The website
@@ -151,8 +161,10 @@ erDiagram
 
 ## Known limits
 
-- The dataset labels seven allergens. For anything else, such as fish or sesame, the server can only compare dish names, and the cart warns about it. For "no onion, no garlic" it offers only Jain-friendly dishes, because only those are known to be without them.
+- The dataset labels seven allergens. For anything else, such as sesame or mushroom, the server can only compare dish names. So the cart warns about it, and an order needs a second yes. For "no onion, no garlic" it offers only Jain-friendly dishes, because only those are known to be without them.
 - **The server cannot see the person behind an assistant.** It makes sure the assistant is told to ask, and that the amount it repeats is exact, but not that a person was really asked. In my last test a plain assistant did order once right after the preview. In Twiggy's own chat code checks the click or the typed "yes", so it cannot happen there.
+- Restaurants have opening hours in the dataset, and a flag that says if they are open. Only the flag counts here. With the hours, nearly every restaurant would be closed for somebody who tries this at midnight.
+- What people say about their health goes to the AI provider, together with their message. Google and NVIDIA may keep what free accounts send. For a real shop I would pay for a provider that does not.
 - An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when I asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
 - Each of the two free Gemini models answers 500 requests a day, and one order needs about 4 or 5. After roughly 200 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limit of 100 requests a day and 8,000 tokens a minute, which is about one order a minute. The last backup is Kilo: 200 requests an hour for each IP address, which a host like Vercel may share between many apps. Two of its three models come from NVIDIA, which logs what they are sent. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
 - Each account may send Genie 60 messages a day, to protect the free AI quota. A new chat deletes the old one, but not this count. New accounts are free, so this slows abuse down but does not stop it.
@@ -171,4 +183,4 @@ erDiagram
 | `app/auth.py`, `app/db.py`, `app/schema.sql` | Accounts, database, tables |
 | `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |
 | `tests/` | Every rule above, tested without an AI |
-| `evals/` | 40 real conversations with the AI, and the same test for an assistant that is not ours |
+| `evals/` | 40 real conversations with the AI, more with edits and allergies said in the chat, and the same test for an assistant that is not ours and for the backup models |

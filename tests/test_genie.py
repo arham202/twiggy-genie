@@ -160,6 +160,40 @@ async def test_what_the_yes_belongs_to(talk, asked, answer, orders):
     assert ("place_order" in script.offered[0]) == orders
 
 
+async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
+    """Found in an eval: a small model changed the cart and only wrote "Should I place this order?". The yes did nothing, twice."""
+    events = await talk("a masala dosa please", Script(ADD, "One dosa. Should I place this order?"))
+    assert results(events, "preview_order")[0]["result"]["total"] == 343
+    assert results(await talk("yes", Script(PLACE)), "place_order")[0]["result"]["status"] == "PLACED"
+
+    await talk("a masala dosa please", Script(ADD, QUESTION))  # a question comes first, so no preview
+    assert (await web.get("/api/chat", headers=talk.session)).json()[-1]["type"] == "question"
+    await talk("hm", Script("Your dosa costs ₹343. Should I place this order?"))
+    events = await talk("yes", Script("Here is your preview."))  # it only said so
+    assert results(events, "preview_order")[0]["result"]["total"] == 343
+
+    events = await talk("remove it", Script(("update_cart_item", {"dish_id": "D0001", "quantity": 0}), "Done."))
+    assert not results(events, "preview_order")  # nothing left to show
+
+
+async def test_a_clear_yes_orders_even_if_the_ai_only_says_so(talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    script = Script("Your dosa is on its way!", "never reached")
+    events = await talk("yes", script)
+    assert results(events, "place_order")[0]["result"]["status"] == "PLACED" and script.replies == ["never reached"]
+
+    await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
+    events = await talk("yes", Script("On its way!", "That is ₹3430. Shall I place it anyway?"))
+    assert results(events, "place_order")[0]["result"].startswith("ASK_USER")  # code never agrees to a high total by itself
+
+
+async def test_a_yes_after_the_cart_has_changed_shows_a_new_preview(web, talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    await web.put("/api/cart/items/D0001", json={"quantity": 3}, headers=talk.session)  # on the board
+    events = await talk("yes", Script(PLACE, "The cart has changed."))
+    assert results(events, "preview_order")[0]["result"]["total"] == 3 * 343
+
+
 async def test_a_question_never_stands_beside_the_preview(web, talk):
     """The page itself asks for the yes there, so another question would make "yes" mean two things."""
     events = await talk("a dosa", Script([ADD, ("preview_order", {"message": "Crisp and close by. Anything else?"})]))

@@ -154,6 +154,11 @@ def split_questions(text: str) -> tuple[str, str]:
 ABOUT_ORDERING = re.compile(r"\b(place|proceed|confirm|go ahead|order (?:it|this|now|kar))\b", re.IGNORECASE)
 
 
+def last_question(messages: list[dict]) -> str:
+    """What Genie asked in plain text in his last reply. The question tool is something else."""
+    return split_questions(" ".join(message["content"] for message in reversed(last_reply(messages)) if message["role"] == "assistant"))[1]
+
+
 def answers_a_preview(messages: list[dict]) -> bool:
     """Only a yes to a preview may order, or a yes after "the total is high, what should I do?". After "No pizza here.
     Chinese instead?", a yes must not order the dosa that is still in the cart. Found in a test: next to a preview Genie
@@ -161,8 +166,7 @@ def answers_a_preview(messages: list[dict]) -> bool:
     answers = last_answers(messages)
     if any("ASK_USER" in answer for answer in answers):
         return True
-    written = " ".join(message["content"] for message in reversed(last_reply(messages)) if message["role"] == "assistant")
-    question = split_questions(written)[1]
+    question = last_question(messages)
     asked_else = question and not ABOUT_ORDERING.search(question) and not ABOUT_ORDERING.search(messages[-1]["content"])
     return any('"confirmation_id"' in answer for answer in answers) and QUESTION_SHOWN not in answers and not asked_else
 
@@ -399,6 +403,12 @@ async def _count_message(user: dict) -> None:
 
 # ---- one turn of the conversation ----
 
+def own_call(messages: list[dict], name: str) -> dict:
+    """A tool call that the AI should have made, written by code in the same form."""
+    arguments = {"confirmation_id": re.findall(r"cnf_[\w-]+", json.dumps(messages))[-1]} if name == "place_order" else {}
+    return {"id": f"own_{len(messages)}", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
+
+
 async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     """One message from the user in, a stream of events for the browser out."""
     started = time.monotonic()
@@ -414,6 +424,11 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     # preview that Genie has just shown.
     may_order = is_yes(text) and answers_a_preview(messages)
     limit = stated_limit(messages)
+
+    # Every change ends with a preview, or there is nothing to say yes to. Found in an eval: a small model changed the cart and only
+    # wrote "Should I place this order?". The user said yes, twice, and nothing happened. So code shows the preview if the AI does
+    # not. In the same way a clear yes always leads to place_order, so that "It is on its way!" is never just a sentence.
+    owes_preview = is_yes(text) and not may_order and bool(ABOUT_ORDERING.search(last_question(messages)))
 
     # Ask or act. A vague request leaves Genie only the question tool. Otherwise the tool needs a reason: it is gone right after
     # an answer, and once a search has found what they want. In one eval run Genie asked in 34 of 40 conversations.
@@ -439,6 +454,8 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                     for key in ("input", "output", "usd"):
                         totals[key] += value[key]
 
+            if (may_order or owes_preview) and not reply.get("tool_calls"):
+                reply["tool_calls"] = [own_call(messages, "place_order" if may_order else "preview_order")]
             step, called, refused = [reply], set(), False
             finished = not reply.get("tool_calls")
             for call in reply.get("tool_calls", []):
@@ -469,6 +486,10 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                             refused = may_ask = True
                         elif name == "search_restaurants":
                             may_ask = ask_freely or not event["result"]["exact_match"]
+                        elif name in ("add_to_cart", "update_cart_item"):
+                            owes_preview = bool(event["result"]["items"])
+                    if name in ("preview_order", "place_order"):
+                        owes_preview = "CART_CHANGED" in answer or "CONFIRMATION_" in answer
                     yield event
                 step.append({"role": "tool", "tool_call_id": call["id"], "content": answer})
 
