@@ -126,7 +126,7 @@ FILLER = set("""a an the i im am is me my we us you some something anything any 
 CHOICES = re.compile(r"\b(show|list|options?|choices|compare|whats?|which|dikhao|kya)\b|दिखा|क्या", re.IGNORECASE)
 
 QUESTION_SHOWN = "The question was shown. The user's answer is their next message."
-QUESTION_REFUSED = "NOT_SHOWN: the user has told you enough. Choose the best safe match yourself, then call add_to_cart and preview_order."
+QUESTION_REFUSED = "NOT_SHOWN: the user has told you enough. Choose the best safe match yourself, and show the cart with preview_order."
 
 
 def _words(text: str) -> set[str]:
@@ -158,12 +158,14 @@ def split_questions(text: str) -> tuple[str, str]:
     return " ".join(s for s in sentences if not s.endswith("?")), " ".join(s for s in sentences if s.endswith("?"))
 
 
-ABOUT_ORDERING = re.compile(r"\b(place|proceed|confirm|go ahead|order (?:it|this|now|kar))\b", re.IGNORECASE)
+ABOUT_ORDERING = re.compile(r"\b(place|proceed(?! with (?!(?:the|this|your) order))|confirm|go ahead|order (?:it|this|now|kar))\b", re.IGNORECASE)
 
 
 def last_question(messages: list[dict]) -> str:
-    """What Genie asked in plain text in his last reply. The question tool is something else."""
-    return split_questions(" ".join(message["content"] for message in reversed(last_reply(messages)) if message["role"] == "assistant"))[1]
+    """What Genie asked in his last reply, in plain text or with the question tool and its choices."""
+    spoken = [message for message in reversed(last_reply(messages)) if message["role"] == "assistant"]
+    tool = [call["function"]["arguments"] for message in spoken for call in message.get("tool_calls", []) if '"options"' in call["function"]["arguments"]]
+    return " ".join([split_questions(" ".join(message["content"] for message in spoken))[1], *tool]).strip()
 
 
 def answers_a_preview(messages: list[dict]) -> bool:
@@ -478,22 +480,28 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     messages = await load_history(user)
     language = language_of(text)
     rules = stated_rules(text, user)
-    to_save = [own_call("set_diet", {"diet": rules["diet"]})] if rules["diet"] else []
-    to_save += [own_call("add_allergy", {"allergens": rules["allergens"]})] if rules["allergens"] else []
+    first = [own_call("set_diet", {"diet": rules["diet"]})] if rules["diet"] else []  # what code does before the AI starts
+    first += [own_call("add_allergy", {"allergens": rules["allergens"]})] if rules["allergens"] else []
     user = user | {"diet": rules["diet"] or user["diet"], "allergens": user["allergens"] + rules["allergens"]}
+    limit = stated_limit(messages)
+    budget = min([rupees for rupees in (limit, user["budget"]) if rupees], default=NO_LIMIT)
     system = {"role": "system", "content": STYLE.format(
         instructions=INSTRUCTIONS, language=language, name=user["name"], diet=user["diet"], allergens=", ".join(user["allergens"]) or "none",
-        city=user["city"], budget=f"₹{user['budget']}" if user["budget"] else "not set",
+        city=user["city"], budget=f"₹{budget}" if budget < NO_LIMIT else "not set",
         now=datetime.now(INDIA).strftime("%A, %I:%M %p"), choices=await cuisines_for(user))}
 
     # The rule "wait for a yes" as code: the AI never gets the place_order tool. Code calls it, and only in a turn that begins
     # with a yes to the preview that Genie has just shown. Nothing is left to decide then, so a busy AI cannot hold up an order.
     may_order = is_yes(text) and answers_a_preview(messages)
-    limit = stated_limit(messages)
+    if may_order:
+        first = [order_call(messages, language)]
 
     # Every change ends with a preview, or there is nothing to say yes to. Found in an eval: a small model changed the cart and only
-    # wrote "Should I place this order?". The user said yes, twice, and nothing happened. So code shows the preview if the AI does not.
-    owes_preview = is_yes(text) and not may_order and bool(ABOUT_ORDERING.search(last_question(messages)))
+    # wrote "Should I place this order?". The user said yes, twice, and nothing happened. So code shows the preview if the AI does not,
+    # and also after a yes to such a question.
+    owes_preview = False
+    if is_yes(text) and not may_order and ABOUT_ORDERING.search(last_question(messages)):
+        first = [own_call("preview_order", {})]
 
     # Ask or act. A vague request leaves Genie only the question tool. Otherwise the tool needs a reason: it is gone right after
     # an answer, and once a search has found what they want. In one eval run Genie asked in 34 of 40 conversations.
@@ -505,9 +513,8 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     async with shop(token) as client:
         shop_tools = as_openai_tools([tool for tool in (await client.list_tools()).tools if tool.name != "place_order"], language.split()[0])
         for _ in range(MAX_STEPS):
-            if may_order or to_save:
-                reply = {"role": "assistant", "content": "", "tool_calls": to_save or [order_call(messages, language)]}
-                to_save = []
+            if first:
+                reply, first = {"role": "assistant", "content": "", "tool_calls": first}, []
             else:
                 tools = ([ASK_USER] if may_ask else []) + ([] if must_ask else shop_tools)
                 async for kind, value in ask_model([system, *messages], tools):
@@ -554,6 +561,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                             may_ask = ask_freely or not event["result"]["exact_match"]
                         elif name in ("add_to_cart", "update_cart_item"):
                             owes_preview = bool(event["result"]["items"])
+                            may_ask = ask_freely or refused or not owes_preview  # the preview is the question now
                     if name in ("preview_order", "place_order"):
                         owes_preview = "CART_CHANGED" in answer or "CONFIRMATION_" in answer
                     if "ASK_USER" in answer:

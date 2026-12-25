@@ -174,15 +174,40 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
     assert results(events, "preview_order")[0]["result"]["total"] == 343
     assert results(await talk("yes", Script()), "place_order")[0]["result"]["status"] == "PLACED"
 
-    await talk("a masala dosa please", Script(ADD, QUESTION))  # a question comes first, so no preview
+    await talk("a dosa and D9999", Script([ADD, ("add_to_cart", {"dish_id": "D9999"})], QUESTION))  # it has to ask first, so no preview
     assert (await web.get("/api/chat", headers=talk.session)).json()[-1]["type"] == "question"
     await talk("hm", Script("Your dosa costs ₹343. Should I place this order?"))
-    events = await talk("yes", Script("Here is your preview."))  # it only said so
+    events = await talk("yes", Script())
     assert results(events, "preview_order")[0]["result"]["total"] == 343
 
     events = await talk("remove it", Script(("update_cart_item", {"dish_id": "D0001", "quantity": 0}), "Done."))
     assert not results(events, "preview_order")  # nothing left to show
 
+
+
+BUDGET = ("ask_user", {"question": "Your total is over your budget. What would you like to do?", "options": ["Place it anyway", "Make it cheaper"]})
+
+
+async def test_a_changed_cart_leads_to_a_preview_and_not_to_a_question(talk):
+    """Found while taking a picture for the README: a small model asked this instead of showing the preview, and the yes led nowhere."""
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    script = Script(("update_cart_item", {"dish_id": "D0001", "quantity": 4}), BUDGET, "Four dosas.")
+    events = await talk("make it four", script)
+    assert "ask_user" not in script.offered[1] and not [e for e in events if e["type"] == "question"]
+    assert results(events, "preview_order")[0]["result"]["total"] == 4 * 343
+
+
+async def test_a_yes_to_a_question_about_ordering_shows_the_preview(talk):
+    """The model said "I am placing your order" there, which was not true. So nobody asks it any more."""
+    await talk("two dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 2}), ("add_to_cart", {"dish_id": "D9999"})], BUDGET))
+    events = await talk("haan kar do", Script())
+    assert results(events, "preview_order")[0]["result"]["total"] == 686 and not results(events, "place_order")
+    assert results(await talk("yes", Script()), "place_order")[0]["result"]["status"] == "PLACED"
+
+
+@pytest.mark.parametrize("question, about", [("Shall I proceed with the order?", True), ("Should I place it?", True), ("No pizza here. Shall I proceed with Chinese?", False)])
+def test_questions_about_ordering(question, about):
+    assert bool(genie.ABOUT_ORDERING.search(question)) == about
 
 
 async def test_a_yes_after_the_cart_has_changed_shows_a_new_preview(web, talk):
@@ -242,7 +267,9 @@ async def test_the_model_cannot_raise_the_users_limit(talk):
     """Found in a real conversation: after "make it two", Gemini passed max_total=600 by itself."""
     await talk("something spicy under 350", Script([ADD, PREVIEW]))
     raised = ("preview_order", {"max_total": 700})
-    events = await talk("make it two", Script([("update_cart_item", {"dish_id": "D0001", "quantity": 2}), raised]))
+    script = Script([("update_cart_item", {"dish_id": "D0001", "quantity": 2}), raised])
+    events = await talk("make it two", script)
+    assert "Budget: ₹350" in script.prompt
     assert "over the limit of ₹350" in results(events, "preview_order")[0]["result"]["ask_reasons"][0]
     assert results(await talk("yes", Script()), "place_order")[0]["status"] == "refused"
 
