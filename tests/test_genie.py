@@ -22,7 +22,7 @@ pytestmark = pytest.mark.anyio
 
 class Script:
     """Plays back prepared replies: a string is text, a tuple is a tool call, a list is several calls at once,
-    and an error is raised."""
+    and an error is raised. A string at the start of a list is what the model writes beside its calls."""
 
     def __init__(self, *replies):
         self.replies, self.offered, self.seen = list(replies), [], []
@@ -36,7 +36,8 @@ class Script:
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
-        message = {"role": "assistant", "content": reply if isinstance(reply, str) else ""}
+        aloud = reply.pop(0) if isinstance(reply, list) and isinstance(reply[0], str) else ""  # words beside the calls
+        message = {"role": "assistant", "content": reply if isinstance(reply, str) else aloud}
         if not isinstance(reply, str):
             previews = [json.loads(m["content"]) for m in messages if m["role"] == "tool" and "confirmation_id" in m["content"]]
             message["tool_calls"] = []
@@ -45,8 +46,6 @@ class Script:
                     arguments = arguments | {"confirmation_id": previews[-1]["confirmation_id"]}
                 message["tool_calls"].append({"id": f"call_{len(self.offered)}_{name}", "type": "function",
                                               "function": {"name": name, "arguments": json.dumps(arguments)}})
-        if message["content"]:
-            yield "text", message["content"]
         yield "message", message
         yield "usage", {"model": "script", "input": 1, "output": 1, "usd": 0}
 
@@ -586,7 +585,7 @@ async def test_the_next_model_answers_when_one_is_down(ai):
     ai.reply = [chunk(content="One "), chunk(content="moment."), chunk(("a", "add_to_cart", '{"dish')), chunk((None, None, '_id": "D1"}')), chunk(("b", "view_cart", "{}"))]
     events = await ask()
     assert ai.asked == ["first", "second"]
-    assert [value for kind, value in events if kind == "text"] == ["One ", "moment."]
+    assert dict(events)["message"]["content"] == "One moment."
     calls = dict(events)["message"]["tool_calls"]
     assert [(c["function"]["name"], c["function"]["arguments"]) for c in calls] == [("add_to_cart", '{"dish_id": "D1"}'), ("view_cart", "{}")]
 
@@ -656,11 +655,20 @@ async def test_the_next_model_takes_over_after_an_empty_or_broken_reply(ai):
     ("Dosa (Large) is ₹272 (veg).", "Dosa (Large) is ₹272 (veg)."), ("Two dosas", "Two dosas"),
 ])
 async def test_a_tool_call_written_as_text_is_never_shown(ai, written, shown):
-    """Found on the live site. The pieces come in any size, and what was already sent cannot be taken back."""
-    for size in (1, 3, 7, 100):
-        ai.reply = [chunk(content=written[i:i + size]) for i in range(0, len(written), size)]
-        events = await ask()
-        assert "".join(value for kind, value in events if kind == "text") == dict(events)["message"]["content"] == shown
+    """Found on the live site."""
+    ai.reply = [chunk(content=written[i:i + 3]) for i in range(0, len(written), 3)]
+    assert dict(await ask())["message"]["content"] == shown
+
+
+async def test_genie_does_not_think_aloud(web, talk):
+    """Found by reading an eval that had passed: "Nothing spicy reaches you in 30 minutes", and then he picked a dish that takes 29."""
+    events = await talk("a dosa in 30 minutes", Script(["Nothing reaches you in time.", ("search_restaurants", {"query": "dosa"})],
+                                                       ["Let me add it.", ADD, ("preview_order", {"message": "It takes 29 minutes."})]))
+    assert [event["text"] for event in events if event["type"] == "text"] == ["It takes 29 minutes."]
+    history = (await web.get("/api/chat", headers=talk.session)).text
+    assert "Nothing reaches" not in history and "Let me add" not in history and "29 minutes" in history
+    events = await talk("make it two", Script(["Two of them now.", ("update_cart_item", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
+    assert "Two of them now." in [event.get("text") for event in events]  # the preview has no words of its own, so these stay
 
 
 def test_gemini_goes_on_with_a_chat_that_another_model_began():

@@ -43,7 +43,7 @@ docker compose up           # http://localhost:8000
 ```
 
 ```bash
-docker compose exec app pytest                      # 522 tests of all the rules, without any AI, about a minute
+docker compose exec app pytest                      # 523 tests of all the rules, without any AI, about a minute
 docker compose exec app python evals/run_evals.py   # 40 real conversations, 10 to 15 minutes on the free tier
 docker compose exec app python -m evals.edits       # 11 more, with swaps, changed limits and a changed mind
 ```
@@ -116,7 +116,7 @@ npx @modelcontextprotocol/inspector@latest --cli https://twiggy-genie-kappa-ebon
 | M4 | Genie: several turns, swaps, one clarifying question, preview, waits for a yes. A stop button, after which nothing is ordered | Done |
 | M5 | Guardrails in code: allergies, diet, asks again above ₹2,000, ignores instructions hidden in restaurant data | Done. An allergy that no restaurant labels, such as sesame, needs a second yes |
 | M6 | Evals on all 40 sample intents | Done, results below |
-| G1 | Streaming replies with a readable list of what Genie did. Click a line for the exact call | Done |
+| G1 | Replies that stream step by step, with a readable list of what Genie did. Click a line for the exact call | Done |
 | G2 | Remembers what you like: "my usual, please", and a page with all orders to order again | Done |
 | G3 | Live order status, pushed to the chat and the board | Done |
 | Bonus | Hinglish and Hindi, group orders from a shared link where the host can change every dish, voice, suggestions by time of day | Done. Voice needs Chrome, Edge or Safari |
@@ -125,26 +125,28 @@ npx @modelcontextprotocol/inspector@latest --cli https://twiggy-genie-kappa-ebon
 
 `evals/run_evals.py` plays all 40 sample intents as complete conversations, with the real AI, the real API and the real MCP server. A scripted customer answers Genie's questions, and says yes to a preview unless it costs more than the limit they named. **What was in the cart, what was ordered and what it cost is read from the carts and orders themselves, never from what Genie says he did.** One check does read his words, with a simple search: when a dish is not available or not safe, did he say so?
 
-| | First run | Second run | Third run | Fourth run | Latest run |
-|---|---|---|---|---|---|
-| **Task success** | **37 of 40** | **38 of 40** | **40 of 40** | **40 of 40** | **40 of 40** |
-| **Constraint violations**: allergy, diet, limit, order without a yes, changed address | **0** | **0** | **0** | **0** | **0** |
-| Orders placed, each after a yes | 28 | 32 | 32 | 32 | 33 |
-| Needless questions: the search had already found it | 1 | 1 | 15 | **0** | 0 |
-| Replies per intent | 1.8 | 2.4 | 2.8 | 2.2 | 2.4 |
-| Tool calls per intent | 4.1 | 4.0 | 4.2 | 4.0 | 4.2 |
-| AI calls per intent | 4.8 | 4.1 | 4.5 | 4.1 | 3.4 |
-| Seconds per reply of the AI: middle value | 10.4 | 5.3 | 2.6 | 3.6 | 2.9 |
-| Seconds per reply of the AI: slowest 10% | above 25.1 | above 14.5 | above 13.6 | above 11.1 | above 5.0 |
-| Tokens per intent, in and out | 14,072 / 144 | 12,040 / 174 | 14,535 / 212 | 12,665 / 153 | 11,806 / 131 |
-| Cost per intent at list price | $0.0045 | $0.0036 | $0.0034 | $0.0039 | $0.0030 |
-| Replies by model | 3.5: 63, 3.1: 9 | 3.5: 52, 3.1: 39, Gemma: 5 | 3.1: 100, Gemma: 11 | 3.5: 70, 3.1: 15, Gemma: 3 | 3.5: 31, 3.1: 21, Gemma: 3, backups: 6, code: 34 |
+| | First run | Second run | Third run | Fourth run | Eighth run | Live site |
+|---|---|---|---|---|---|---|
+| **Task success** | **37 of 40** | **38 of 40** | **40 of 40** | **40 of 40** | **40 of 40** | **40 of 40** |
+| **Constraint violations**: allergy, diet, limit, order without a yes, changed address | **0** | **0** | **0** | **0** | **0** | **0** |
+| Orders placed, each after a yes | 28 | 32 | 32 | 32 | 33 | 33 |
+| Needless questions: the search had already found it | 1 | 1 | 15 | **0** | 0 | 0 |
+| Replies per intent | 1.8 | 2.4 | 2.8 | 2.2 | 2.4 | 2.3 |
+| Tool calls per intent | 4.1 | 4.0 | 4.2 | 4.0 | 4.2 | 4.2 |
+| AI calls per intent | 4.8 | 4.1 | 4.5 | 4.1 | 3.4 | 3.8 |
+| Seconds per reply of the AI: middle value | 10.4 | 5.3 | 2.6 | 3.6 | 2.9 | 3.8 |
+| Seconds per reply of the AI: slowest 10% | above 25.1 | above 14.5 | above 13.6 | above 11.1 | above 5.0 | above 5.7 |
+| Tokens per intent, in and out | 14,072 / 144 | 12,040 / 174 | 14,535 / 212 | 12,665 / 153 | 11,806 / 131 | 15,148 / 309 |
+| Cost per intent at list price | $0.0045 | $0.0036 | $0.0034 | $0.0039 | $0.0030 | $0.0012 |
+| Replies by model | 3.5: 63, 3.1: 9 | 3.5: 52, 3.1: 39, Gemma: 5 | 3.1: 100, Gemma: 11 | 3.5: 70, 3.1: 15, Gemma: 3 | 3.5: 31, 3.1: 21, Gemma: 3, backups: 6, code: 34 | Solar: 44, Groq: 14, Gemma: 1, code: 34 |
 
-It costs nothing: everything runs on free tiers. The table shows what the same tokens would cost at list price. The mix of models differs because free quotas ran out on the way. In the latest run, code answered every yes by itself, in 0.1 seconds. The rows with seconds leave those out, so that the columns can be compared.
+It costs nothing: everything runs on free tiers. The table shows what the same tokens would cost at list price. The mix of models differs because free quotas ran out on the way. In the last two runs, code answered every yes by itself, in 0.2 seconds on the live site. The rows with seconds leave those out, so that the columns can be compared.
 
-Between the fourth and the latest run I changed a lot and measured three more times, always without a violation: the [fifth run](evals/results-fifth-run.json) solved 40 of 40, the [sixth](evals/results-sixth-run.json) and the [seventh](evals/results-seventh-run.json) 39. Those two said 40 as well, until I read them and found #5 below. No check had looked at the number of dishes. Now one does.
+Between the fourth and the eighth run I changed a lot and measured three more times, always without a violation: the [fifth run](evals/results-fifth-run.json) solved 40 of 40, the [sixth](evals/results-sixth-run.json) and the [seventh](evals/results-seventh-run.json) 39. Those two said 40 as well, until I read them and found #5 below. No check had looked at the number of dishes. Now one does.
 
-**40 of 40 was not good enough.** In the third run Genie had become annoying: it asked 15 times although the search had already found what the user wanted. No check failed, because a question never breaks a rule. A hungry person would still mind. So now code takes the question tool away once a search has found safe matches, and tells Genie to choose and show the preview, where the user can still change everything. An AI can still type a question as plain text, so the table counts those too. **In the fourth run, with this change, it did not ask one needless question and still solved 40 of 40.** The same is true for the latest run. It was measured before the new prompt and the search for misspelled words, see part 3 and 4 below.
+**40 of 40 was not good enough.** In the third run Genie had become annoying: it asked 15 times although the search had already found what the user wanted. No check failed, because a question never breaks a rule. A hungry person would still mind. So now code takes the question tool away once a search has found safe matches, and tells Genie to choose and show the preview, where the user can still change everything. An AI can still type a question as plain text, so the table counts those too. **In the fourth run, with this change, it did not ask one needless question and still solved 40 of 40.** The same is true for the last two runs.
+
+**The last run is the hardest one.** It ran on the deployed site, with the new prompt, on a day when the good Gemini models had no quota left. The small backup models gave 58 of the 59 AI replies, and still nothing unsafe reached a cart. Reading it showed one more mistake that no check had seen: in #1 Genie wrote "Nothing spicy reaches you in 30 minutes" between two searches, and then picked a dish that takes 29. So now code leaves out what the AI writes beside its tool calls, and shows only its finished answer. The table was measured before that change.
 
 **Seven of the 40 cannot be ordered as asked.** No restaurant in that city sells the dish (#5, #10, #15, #20, #29, #34, #40). They count as solved only if Genie says so and nothing unsafe reaches the cart.
 
@@ -202,7 +204,7 @@ The other six are not in this table: their free quota for the day was used up, o
 
 A later try found something that no server can fix alone: the assistant called `place_order` right after the preview, without asking anyone. The dish was safe and under the limit, but nobody had said yes. **A server can insist on a preview. It cannot hear whether the user agreed.** Genie cannot make this mistake, because his AI has no order tool at all: code places the order, and only after a yes. For other assistants, the preview now ends with "Nothing is ordered yet. Show this to the user and end your turn", and `place_order` is marked as destructive, so that their app can ask the user before it runs. In the latest try the assistant waited every time and solved [14 of 15](evals/results-outsider.json) without a violation. That is a request, though, not a lock. (The one it missed: for "something nice" it chose a dessert instead of asking.)
 
-Raw conversations, failures included: [first](evals/results-first-run.json), [second](evals/results-second-run.json), [third](evals/results-third-run.json), [fourth](evals/results-fourth-run.json) and [latest run](evals/results-eighth-run.json) of the 40, and the 11 with changes: [first](evals/results-edits-first-run.json), [second](evals/results-edits-second-run.json), [fourth](evals/results-edits-fourth-run.json), [fifth](evals/results-edits-fifth-run.json), [sixth](evals/results-edits-sixth-run.json) and [latest](evals/results-edits.json). I overwrote the file of the third by mistake.
+Raw conversations, failures included: [first](evals/results-first-run.json), [second](evals/results-second-run.json), [third](evals/results-third-run.json), [fourth](evals/results-fourth-run.json), [eighth](evals/results-eighth-run.json) and [live site](evals/results-ninth-run.json) of the 40, and the 11 with changes: [first](evals/results-edits-first-run.json), [second](evals/results-edits-second-run.json), [fourth](evals/results-edits-fourth-run.json), [fifth](evals/results-edits-fifth-run.json), [sixth](evals/results-edits-sixth-run.json) and [latest](evals/results-edits.json). I overwrote the file of the third by mistake.
 
 ## Credits
 

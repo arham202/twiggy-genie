@@ -323,17 +323,10 @@ def _pause(error: APIError) -> int:
 
 # A small model sometimes writes a tool call into its text: 'I picked the dosa. preview_order(message="...")'. Nobody should see that.
 CALL_AS_TEXT = re.compile(r"[`*\[<]*(?:\bfunctions\.)?\b[a-z]+(?:_[a-z]+)+`?\s*\(.*", re.DOTALL)
-MAYBE_A_CALL = re.compile(r"[`*\[<]*[\w.]*`?\s*$")  # the last word so far. It waits for the next piece, which shows what it is
-
-
-def without_calls(text: str, finished: bool = True) -> str:
-    """The text without a tool call and what follows it. While the reply is still coming, also without its last word."""
-    clean = CALL_AS_TEXT.sub("", text)
-    return clean if finished or clean != text else MAYBE_A_CALL.sub("", text)
 
 
 async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = False) -> AsyncIterator[tuple[str, object]]:
-    """Stream one reply: ("text", piece) while it is written, then ("message", {...}) and ("usage", {...})."""
+    """One reply: ("message", {...}) and ("usage", {...}). It is read as a stream, so a model that has stopped answering is noticed early."""
     models = [row for row in MODELS if os.environ.get(row[1])]
     if not models:
         raise Refusal("NO_AI_KEY", "Genie needs an AI key: set GEMINI_API_KEY in .env and start again. You can still order from the menu.")
@@ -358,15 +351,12 @@ async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = Fa
             stream = await client.chat.completions.create(
                 model=model, messages=sent, tools=tools, tool_choice="required" if must_act else "auto",
                 stream=True, stream_options={"include_usage": True}, **settings)
-            text, shown, calls, usage = "", "", [], None
+            text, calls, usage = "", [], None
             async for chunk in stream:
                 usage = chunk.usage or usage
                 for choice in chunk.choices:
                     if choice.delta.content:
                         text += choice.delta.content
-                        if new := without_calls(text, finished=False)[len(shown):]:
-                            shown += new
-                            yield "text", new
                     for part in choice.delta.tool_calls or []:
                         if part.id:  # a new call; later pieces of the same call have no id
                             calls.append({"id": part.id, "type": "function", "function": {"name": "", "arguments": ""}})
@@ -384,9 +374,7 @@ async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = Fa
                 second_chance.add(model)
             continue
         too_slow.discard(model)
-        text = without_calls(text)
-        if text[len(shown):]:
-            yield "text", text[len(shown):]
+        text = CALL_AS_TEXT.sub("", text)
         if not text.strip() and not calls:  # free models sometimes send nothing at all, and the user would wait for ever
             logging.warning("%s sent an empty reply", model)
             free_at[model] = time.monotonic() + 3
@@ -664,15 +652,21 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
             else:
                 tools = ([ASK_USER] if may_ask else []) + ([] if must_ask else shop_tools)
                 async for kind, value in ask_model([system, *messages], tools, must_act):
-                    if kind == "text":
-                        yield {"type": "text", "text": value}
-                    elif kind == "message":
+                    if kind == "message":
                         reply = value
                     else:
                         totals["model"] = value["model"]
                         totals["ai_calls"] += 1
                         for key in ("input", "output", "usd"):
                             totals[key] += value[key]
+
+                # What he writes beside a tool call is thinking aloud. "Nothing spicy reaches you in 30 minutes", and the next search found
+                # a dish that takes 29. So only the words of a finished reply count, or those beside a preview that has none of its own.
+                calls = {call["function"]["name"]: json.loads(call["function"]["arguments"]) for call in reply.get("tool_calls", [])}
+                if calls and calls.get("preview_order", {"message": "none yet"}).get("message"):
+                    reply["content"] = ""
+                if reply["content"]:
+                    yield {"type": "text", "text": reply["content"]}
 
                 # He said that he would do something, and did nothing. So he has to do it now.
                 if not must_act and not reply.get("tool_calls") and not totals["tool_calls"] and PROMISE.search(reply["content"]) \
