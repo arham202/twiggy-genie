@@ -57,7 +57,7 @@ button:disabled { cursor: default; opacity: .5 }
 .plain { text-decoration: underline; text-underline-offset: .2em; min-height: 2.75rem; padding: 0; justify-self: start }
 .plain:hover { text-decoration-thickness: 2px }
 .round { width: 3rem; height: 3rem; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50% }
-.round:hover:enabled:not(.yes) { background: var(--wash) }
+.round:hover:enabled:not(.yes, .primary) { background: var(--wash) }
 
 form { display: grid; gap: 1.125rem }
 label { font-weight: 700; font-size: .9375rem; display: grid; gap: .25rem }

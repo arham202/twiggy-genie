@@ -33,7 +33,7 @@ SYNONYMS = {
     "soy": "soya, soybean, soya bean, soy milk, soya milk, tofu, सोया",
     "peanut": "peanut butter, groundnut, ground nut, moongfali, moongphali, mungfali, mungphali, monkey nut, nut, मूंगफली",
     "tree_nut": "treenut, nut, dry fruit, cashew, cashew nut, pine nut, kaju, almond, almond milk, badam, walnut, akhrot, pistachio, pista, hazelnut, pecan, काजू, बादाम",
-    "egg": "anda, mayo, mayonnaise, omelette, अंडा",
+    "egg": "anda, ande, mayo, mayonnaise, omelette, अंडा, अंडे",
     "shellfish": "shell fish, seafood, prawn, jhinga, shrimp, crab, lobster, crustacean, झींगा",
     "fish": "seafood, machli, machhli, मछली",
     "onion": "pyaz, pyaaz, प्याज",

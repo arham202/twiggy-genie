@@ -23,8 +23,9 @@ from psycopg.types.json import Jsonb
 
 from .commerce import cuisines_for
 from .db import pool
-from .guard import STRICTER, SYNONYMS, Refusal, normalise_allergens
+from .guard import Refusal
 from .mcp_server import INSTRUCTIONS, PUBLIC_URL
+from .stated import names_another_address, stated_rules
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GROQ = "https://api.groq.com/openai/v1"
@@ -110,12 +111,6 @@ BESIDE_YES = set("please it this that the my is thats for now anyway order thank
                  "can great good correct right है फिर भी ऑर्डर 🙏 😊 😋 😍 ❤ 🎉".split())
 LAUGHTER = re.compile(r"\bha+\s+ha+\b", re.IGNORECASE)  # "ha" is a yes in Hindi, "ha ha" is not
 
-# What people plainly say about themselves. Anything less clear is left to the AI, such as "no nuts" or the allergy of a friend.
-MY_DIET = re.compile(r"\b(?:i ?a?m|i'm|i’m|we are) (?:(?:a|an|strictly|pure|also) )*(veg|vegetarian|jain)\b"
-                     r"|\b(?:main|mai) (?:(?:pure|shudh) )?(veg|vegetarian|jain) (?:hoon|hun|hu)\b", re.IGNORECASE)
-MY_ALLERGY = re.compile(r"(?<!not )(?<!longer )(?<!is )(?<!are )(?<!'s )(?<!’s )\ballergic to (.+?)(?=[.!?;]|$|\b(?:i|so|but|please|get|give|order|want|show|find|bring|suggest)\b)"
-                        r"|\b(?:i|we)(?: have|'ve|’ve)(?: got)? (?!no\b)([\w ,]+?) allerg|\bmujhe ([\w ]+?) se allerg(?:y|ic)\b(?! nah)", re.IGNORECASE)
-
 # Words that say nothing about the food. If a message has no other words, there is nothing to search for.
 FILLER = set("""a an the i im am is me my we us you some something anything any food meal eat eating order get give bring want need like
     would can could please nice good great tasty yummy delicious hungry starving to for of and now today tonight surprise hi hello hey genie
@@ -124,6 +119,11 @@ FILLER = set("""a an the i im am is me my we us you some something anything any 
 
 # The user wants to see what there is, so Genie may offer choices instead of choosing.
 CHOICES = re.compile(r"\b(show|list|options?|choices|compare|whats?|which|dikhao|kya)\b|दिखा|क्या", re.IGNORECASE)
+
+# "Okay, let me look for it." Small models sometimes stop there, and then nobody looks.
+PROMISE = re.compile(r"\b(?:let me|i'll|i’ll|i will|i am going to|searching|looking|one moment|hold on|dh[uo]+nd\w*|dekht[ai]|dekh leta|khoj\w*|abhi)\b"
+                     r"|^\W*(?:ok|okay|sure|alright|got it|theek hai|haan|noted)\W*$|ढूँ?ं?ढ|देखता|खोज", re.IGNORECASE)
+SMALL_TALK = FILLER | set("thanks thank thx bye cool great awesome super love wow lol shukriya dhanyavaad dhanyawad no nahi nothing later ok okay धन्यवाद शुक्रिया".split())
 
 QUESTION_SHOWN = "The question was shown. The user's answer is their next message."
 QUESTION_REFUSED = "NOT_SHOWN: the user has told you enough. Choose the best safe match yourself, and show the cart with preview_order."
@@ -232,24 +232,12 @@ def language_of(text: str) -> str:
     return "Hinglish (Hindi in Latin letters; 'do' is also the number two, so 'do kar do' means 'make it two')" if HINGLISH.search(text) else "English"
 
 
-def _only_allergens(text: str) -> set[str]:
-    """The labels in "nuts and milk", but nothing for "paneer butter masala": that is a dish."""
-    labels = set(normalise_allergens([text]))
-    return labels if labels <= set(SYNONYMS) else set()
-
-
-def stated_rules(text: str, user: dict) -> dict:
-    """A diet or an allergy that the user plainly states and that is not in the profile yet. Code saves it, because a small model
-    once answered "Noted, you're vegetarian" and saved nothing. Then no rule would have checked their next dish.
-    Better too few than too many: an assistant cannot take a rule back, and the AI still reads what is missed here."""
-    diet = next(("jain" if "jain" in said.lower() else "veg" for words in MY_DIET.findall(text) for said in words if said), None)
-    named = set()
-    for words in map("".join, MY_ALLERGY.findall(text)):
-        head, _, rest = words.partition(",")
-        # "soy, gluten and milk" is a list. In "peanuts, paneer please" the comma begins the order.
-        named |= _only_allergens(words) if re.search(r"\b(?:and|or|aur)\b|&", rest) else set()
-        named |= {label for part in re.split(r"\b(?:and|or|aur)\b|&", head) for label in _only_allergens(part)}
-    return {"diet": diet if diet in STRICTER[user["diet"]] else None, "allergens": sorted(named - set(user["allergens"]))}
+def language_now(messages: list[dict]) -> str:
+    """The language of the latest message that shows one. "Yes, place the order" is a button, and "masala dosa" is the same in all of them."""
+    for text in (message["content"] for message in reversed(messages) if message["role"] == "user"):
+        if language_of(text) != "English" or (len(_words(text)) > 2 and not is_yes(text)):
+            return language_of(text)
+    return "English"
 
 
 def is_yes(text: str) -> bool:
@@ -273,7 +261,7 @@ def _pause(error: APIError) -> int:
     return int(told[1]) + 1 if told else 3 if isinstance(error, InternalServerError) else 60
 
 
-async def ask_model(messages: list[dict], tools: list[dict]) -> AsyncIterator[tuple[str, object]]:
+async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = False) -> AsyncIterator[tuple[str, object]]:
     """Stream one reply: ("text", piece) while it is written, then ("message", {...}) and ("usage", {...})."""
     models = [row for row in MODELS if os.environ.get(row[1])]
     if not models:
@@ -293,7 +281,7 @@ async def ask_model(messages: list[dict], tools: list[dict]) -> AsyncIterator[tu
             # A reply normally starts within 3 seconds. If it takes 10, the next model is the better bet.
             client = AsyncOpenAI(base_url=base_url, api_key=os.environ[key_name], max_retries=0, timeout=10)
             stream = await client.chat.completions.create(
-                model=model, messages=sent, tools=tools, tool_choice="required" if tools == [ASK_USER] else "auto",
+                model=model, messages=sent, tools=tools, tool_choice="required" if must_act else "auto",
                 stream=True, stream_options={"include_usage": True}, **settings)
             text, calls, usage = "", [], None
             async for chunk in stream:
@@ -416,10 +404,46 @@ def as_events(messages: list[dict]) -> list[dict]:
     return events
 
 
-async def save_history(user: dict, messages: list[dict]) -> None:
+async def _latest(conn, user: dict) -> int | None:
+    """The id of the last message in this chat. The lock lets a stop and a running reply take turns."""
+    await conn.execute("select 1 from users where id = %s for update", (user["id"],))
+    return (await (await conn.execute("select max(id) as id from messages where user_id = %s", (user["id"],))).fetchone())["id"]
+
+
+async def save_history(user: dict, messages: list[dict], after: int | None = None) -> int | None:
+    """Returns the id of the last message. after: the last one of this reply. If another has come since, the user has stopped it,
+    started a new chat or written from another tab. Then nothing is saved and the answer is None."""
     async with pool.connection() as conn:
+        latest = await _latest(conn, user)
+        if after and latest != after:
+            return None
         for message in messages:
-            await conn.execute("insert into messages (user_id, message) values (%s, %s)", (user["id"], Jsonb(message)))
+            saved = await conn.execute("insert into messages (user_id, message) values (%s, %s) returning id", (user["id"], Jsonb(message)))
+            latest = (await saved.fetchone())["id"]
+    return latest
+
+
+STOPPED = {  # nothing was ordered, or it was too late
+    "English": ("Stopped. Nothing was ordered.", "The order had already gone through. You can cancel it on the Orders page."),
+    "Hinglish": ("Ruk gaya. Kuch order nahi hua.", "Order ho chuka tha. Aap ise Orders page par cancel kar sakte hain."),
+    "Hindi": ("रुक गया। कुछ ऑर्डर नहीं हुआ।", "ऑर्डर हो चुका था। आप इसे Orders पेज पर कैंसल कर सकते हैं।"),
+}
+
+
+async def stop(user: dict) -> str:
+    """The stop button. Safe, because it holds the same lock as place_order: an order is either complete before the stop, and then
+    we say so, or it is refused after it, because every open preview has ended. The running reply notices the new message and quits."""
+    words = STOPPED[language_now(await load_history(user)).split()[0]]
+    async with pool.connection() as conn:
+        await _latest(conn, user)
+        # An hour ago and not now, because a place_order that is waiting for this lock has read its clock already.
+        await conn.execute("update confirmations set expires_at = now() - interval '1 hour' where user_id = %s and order_id is null", (user["id"],))
+        ordered = await (await conn.execute(
+            "select 1 from orders where user_id = %(id)s and placed_at >= "
+            "(select max(created_at) from messages where user_id = %(id)s and message->>'role' = 'user')", {"id": user["id"]})).fetchone()
+        text = words[1 if ordered else 0]
+        await conn.execute("insert into messages (user_id, message) values (%s, %s)", (user["id"], Jsonb({"role": "assistant", "content": text})))
+    return text
 
 
 async def _count_message(user: dict) -> None:
@@ -455,6 +479,11 @@ def order_call(messages: list[dict], language: str) -> dict:
     return own_call("place_order", arguments)
 
 
+ADDRESS_STAYS = {
+    "English": "I can only send it to your saved address: {address}. To change it, open your profile (your name, at the top).",
+    "Hinglish": "Order sirf aapke saved address par ja sakta hai: {address}. Badalne ke liye apna profile kholiye (upar aapka naam).",
+    "Hindi": "ऑर्डर सिर्फ़ आपके सेव किए हुए पते पर जा सकता है: {address}. बदलने के लिए अपना profile खोलिए (ऊपर आपका नाम)।",
+}
 ASK_AGAIN = {  # the sentence about money, the question, and the choices: yes, cheaper, something else, no
     "English": (r"\g<0>", "Should I place it anyway?", "Place it anyway", "Make it cheaper", "Something else", "Cancel"),
     "Hinglish": (r"Total \1 hai, jo limit se zyada hai.", "Phir bhi order kar doon?",
@@ -476,9 +505,9 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     """One message from the user in, a stream of events for the browser out."""
     started = time.monotonic()
     await _count_message(user)
-    await save_history(user, [{"role": "user", "content": text}])
+    mine = await save_history(user, [{"role": "user", "content": text}])
     messages = await load_history(user)
-    language = language_of(text)
+    language = language_now(messages)
     rules = stated_rules(text, user)
     first = [own_call("set_diet", {"diet": rules["diet"]})] if rules["diet"] else []  # what code does before the AI starts
     first += [own_call("add_allergy", {"allergens": rules["allergens"]})] if rules["allergens"] else []
@@ -508,6 +537,14 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     must_ask = is_too_vague(messages)
     ask_freely = bool(CHOICES.search(text))
     may_ask = ask_freely or not answers_a_question(messages)
+
+    note = ADDRESS_STAYS[language.split()[0]].format(address=user["address"]) if names_another_address(text, user) else ""
+    if note:
+        yield {"type": "text", "text": note + "\n\n"}
+    # The last words count most for a small model. One went on in Hindi after the user had switched to English. This is not saved.
+    messages[-1] = {"role": "user", "content": f"{text}\n\n(Language: {language.split()[0]}."
+                    + (" The website has just told them that the address cannot be changed here, so do not repeat it.)" if note else ")")}
+    must_act = must_ask
     totals = {"model": None, "tool_calls": 0, "ai_calls": 0, "input": 0, "output": 0, "usd": 0}
 
     async with shop(token) as client:
@@ -517,7 +554,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                 reply, first = {"role": "assistant", "content": "", "tool_calls": first}, []
             else:
                 tools = ([ASK_USER] if may_ask else []) + ([] if must_ask else shop_tools)
-                async for kind, value in ask_model([system, *messages], tools):
+                async for kind, value in ask_model([system, *messages], tools, must_act):
                     if kind == "text":
                         yield {"type": "text", "text": value}
                     elif kind == "message":
@@ -528,8 +565,18 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                         for key in ("input", "output", "usd"):
                             totals[key] += value[key]
 
+                # He said that he would do something, and did nothing. So he has to do it now.
+                if not must_act and not reply.get("tool_calls") and not totals["tool_calls"] and PROMISE.search(reply["content"]) \
+                        and "?" not in reply["content"] and not _words(text) <= SMALL_TALK:
+                    must_act, note = True, f"{note}\n\n{reply['content']}".strip()
+                    continue
+                must_act = must_ask
+            if note:
+                reply["content"], note = f"{note}\n\n{reply['content']}".strip(), ""  # so that a reload shows it too
             if owes_preview and not reply.get("tool_calls"):
                 reply["tool_calls"] = [own_call("preview_order", {})]
+            if not await save_history(user, [], after=mine):
+                return  # stopped while the AI was thinking, so nothing in the cart changes any more
             step, called, refused = [reply], set(), False
             finished = not reply.get("tool_calls")
             for call in reply.get("tool_calls", []):
@@ -570,7 +617,9 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                 step.append({"role": "tool", "tool_call_id": call["id"], "content": answer})
 
             # Saved after every step: if a later one fails, Genie still remembers what it already did.
-            await save_history(user, step)
+            mine = await save_history(user, step, after=mine)
+            if not mine:
+                return
             messages += step
             # After a preview or an order it is the user's turn. If anything was refused, Genie has to explain it first.
             if finished or (called & {"preview_order", "place_order"} and not refused):

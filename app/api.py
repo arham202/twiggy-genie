@@ -277,6 +277,11 @@ async def chat(body: ChatMessage, request: Request, user: User) -> StreamingResp
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
+@router.post("/chat/stop")
+async def stop_chat(user: User):
+    return {"text": await genie.stop(user)}
+
+
 @router.get("/chat")
 async def chat_history(user: User) -> list[dict]:
     return genie.as_events(await genie.load_history(user, genie.SHOW_TURNS))

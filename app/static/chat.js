@@ -6,6 +6,7 @@ import { freeCoriander, mood, whistle } from "./genie.js";
 
 let busy = false;
 let early = null;         // an answer given while Genie was still talking. It is sent as soon as he has finished
+let talking = null;       // the open connection to Genie, to hang up when the user stops him
 let words = null;         // the paragraph Genie is writing now
 let found = null;         // the pictures of his latest search
 let ending = "idle";      // his mood when the answer is complete
@@ -24,7 +25,32 @@ export async function newChat() {
 
 /** While Genie talks there is no new chat: the rest of his answer would end up in it. */
 function setBusy(now) {
-  busy = $("new-chat").disabled = $("forget").disabled = $("mic").disabled = now;
+  busy = $("new-chat").disabled = $("forget").disabled = $("mic").disabled = $("send").hidden = now;
+  $("stop").hidden = !now;
+  $("stop").disabled = true;  // for a moment, because the second click of a double click on "Send" lands here
+  if (now) setTimeout(() => ($("stop").disabled = false), 600);
+}
+
+/** Stop Genie. The server decides what that means: after it nothing is ordered any more, or it says that it was too late.
+ *  Only then we hang up, so the page never says "stopped" while he goes on. */
+async function stop() {
+  if (!busy) return;
+  $("stop").disabled = true;
+  early = null;  // an answer that was waiting for him to finish may have been a yes
+  window.speechSynthesis?.cancel();
+  try {
+    const { text } = await api("POST", "/chat/stop");
+    talking?.abort();
+    $("log").querySelectorAll(".step.running").forEach((line) => line.remove());
+    closeOldButtons();
+    words = null;
+    show({ type: "text", text });
+    words = null;
+    await board.lookAround();
+  } catch (error) {
+    show({ type: "error", message: `He could not be stopped: ${error.message}` });
+    $("stop").disabled = false;
+  }
 }
 
 export const isBusy = () => busy;
@@ -82,9 +108,10 @@ export async function send(text, spoken = false) {
     .map(([seconds, words]) => setTimeout(() => ($("thinking").textContent = words), seconds * 1000));
   ending = "idle";
   mood("cooking");
+  talking = new AbortController();
   try {
     const response = await fetch("/api/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text.trim() }),
+      signal: talking.signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text.trim() }),
     });
     if (response.status === 401) document.dispatchEvent(new Event("loggedout"));
     if (!response.ok) throw new Error("Genie could not read that. Please try again.");
@@ -94,10 +121,11 @@ export async function send(text, spoken = false) {
       await updateBoard(event);
     }
   } catch (error) {
-    ending = "sorry";
-    show({ type: "error", message: !navigator.onLine ? "You are offline. Please try again when you are connected."
+    ending = error.name === "AbortError" ? "idle" : "sorry";
+    if (ending === "sorry") show({ type: "error", message: !navigator.onLine ? "You are offline. Please try again when you are connected."
       : error instanceof TypeError ? "The connection broke. Reload the page to see his answer." : error.message });
   }
+  talking = null;
   patience.forEach(clearTimeout);
   $("thinking").hidden = true;
   setBusy(false);
@@ -232,6 +260,8 @@ function showStep({ id, name, arguments: sent, status, result, ms }) {
   if (steps.has(id)) steps.get(id).replaceWith(line); else add(line);
   steps.set(id, line);
   if (status === "done" && name === "preview_order") add(previewCard(result));
+  // Genie can only add a rule. If he misread someone, this is the way back.
+  if (status === "done" && ["add_allergy", "set_diet"].includes(name)) add(h("li", { class: "whistles" }, "Not right? ", h("a", { href: "#profile" }, "Change it in your profile")));
   if (status === "done" && name === "search_restaurants") showFound(result.restaurants);
 }
 
@@ -326,6 +356,7 @@ export function startChat() {
     send($("message").value);
     $("message").value = "";
   };
+  $("stop").onclick = stop;
   startVoice();
 }
 

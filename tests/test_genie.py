@@ -27,7 +27,8 @@ class Script:
     def __init__(self, *replies):
         self.replies, self.offered, self.seen = list(replies), [], []
 
-    async def __call__(self, messages, tools):
+    async def __call__(self, messages, tools, must_act=False):
+        self.must_act = must_act
         self.offered.append({tool["function"]["name"] for tool in tools})
         self.seen = [message["role"] for message in messages]
         self.prompt = messages[0]["content"]
@@ -160,8 +161,8 @@ async def test_a_question_beside_the_preview_comes_first(talk):
 async def test_what_the_yes_belongs_to(talk, asked, answer, orders):
     """Found in a test: next to a preview Genie asked "Kuch aur chahiye?", the user said "haan", and that placed the order."""
     class Talking(Script):
-        async def __call__(self, messages, tools):
-            async for kind, value in super().__call__(messages, tools):
+        async def __call__(self, messages, tools, must_act=False):
+            async for kind, value in super().__call__(messages, tools, must_act):
                 yield kind, value | {"content": asked} if kind == "message" else value
 
     await talk("a masala dosa please", Talking([ADD, PREVIEW]))
@@ -618,7 +619,6 @@ ANYONE = {"diet": "nonveg", "allergens": []}
     ("a vegetarian dinner", None, []),  # only this dinner
     ("I am not allergic to nuts", None, []),
     ("I have no allergies", None, []),
-    ("no dairy tonight", None, []),  # left to the AI
 ])
 def test_rules_that_users_state_plainly(text, diet, allergens):
     assert genie.stated_rules(text, ANYONE) == {"diet": diet, "allergens": allergens}
@@ -633,3 +633,169 @@ async def test_code_saves_a_stated_diet_and_allergy_before_the_ai_starts(web, ta
     me = (await web.get("/api/me", headers=talk.session)).json()
     assert (me["diet"], me["allergens"]) == ("veg", ["soy"])
     assert "Diet: veg. Allergies already saved: soy." in script.prompt
+
+
+@pytest.mark.parametrize("text, diet, allergens", [
+    ("I'm lactose intolerant, something light", None, ["dairy"]),
+    ("I'm vegetarian and gluten-intolerant", "veg", ["gluten"]),
+    ("I have celiac disease", None, ["gluten"]),
+    ("something with no nuts", None, ["peanut", "tree_nut"]),
+    ("a dessert without nuts", None, ["peanut", "tree_nut"]),
+    ("noodles, but no soy please", None, ["soy"]),
+    ("a vegetarian dinner without dairy under 350", None, ["dairy"]),
+    ("order something spicy under 300, no peanuts, I am vegetarian", "veg", ["peanut"]),
+    ("no onion and no garlic, something for dinner", None, ["garlic", "onion"]),
+    ("I don't eat onion garlic", None, ["garlic", "onion"]),
+    ("street food, my son cannot have eggs", None, ["egg"]),
+    ("no dairy or peanuts please", None, ["dairy", "peanut"]),
+    ("jain food, gluten free", None, ["gluten"]),
+    ("kuch bhi chalega, par moongfali nahi", None, ["peanut"]),
+    ("bina pyaz lahsun ke kuch bhejo", None, ["garlic", "onion"]),
+    ("main anda nahi khata", None, ["egg"]),
+    ("I'm vegan", "veg", ["dairy", "egg"]),
+    ("I'm vegetarian but I eat eggs", "eggetarian", []),
+    ("I'm eggetarian", "eggetarian", []),
+    ("I don't eat meat", "eggetarian", []),
+    ("I only eat veg", "veg", []),
+    ("मैं शाकाहारी हूँ, कुछ अच्छा खिलाओ", "veg", []),
+    ("मुझे मूंगफली से एलर्जी है", None, ["peanut"]),
+    ("बिना प्याज लहसुन के कुछ भेजो", None, ["garlic", "onion"]),
+])
+def test_rules_in_other_words(text, diet, allergens):
+    assert genie.stated_rules(text, ANYONE) == {"diet": diet, "allergens": allergens}
+
+
+@pytest.mark.parametrize("text", [
+    "no egg fried rice, something else", "no onion rings please", "no paneer please", "no butter chicken today",  # dishes, not rules
+    "no, paneer please", "I'm not lactose intolerant", "my friend is lactose intolerant", "I have no dairy allergy", "I can't live without dairy",
+    "you don't have eggs?", "there is no egg, right?", "isme moongfali nahi hai", "I'm veg today", "I'm a non-vegetarian", "a veg thali", "nutella pancakes",
+    "मुझे दूध से एलर्जी नहीं है", "a peanut chikki", "no milkshake", "no problem", "egg fried rice please", "make it two",
+])
+def test_words_that_are_not_a_rule(text):
+    assert genie.stated_rules(text, ANYONE) == {"diet": None, "allergens": []}
+
+
+@pytest.mark.parametrize("earlier, now, language", [
+    ("kuch teekha khilao", "make it two please", "English"),     # they switched, so Genie switches too
+    ("kuch teekha khilao", "Yes, place the order", "Hinglish"),  # the button is English for everybody
+    ("kuch teekha khilao", "masala dosa", "Hinglish"),           # the name of a dish has no language
+    ("मुझे डोसा चाहिए", "yes", "Hindi"),
+    ("a dosa please, not too spicy", "haan", "Hinglish"),
+    ("masala dosa", "yes", "English"),
+])
+async def test_the_language_of_the_chat(talk, earlier, now, language):
+    assert genie.language_now([{"role": "user", "content": earlier}, {"role": "assistant", "content": "ठीक है"}, {"role": "user", "content": now}]).startswith(language)
+
+
+async def test_the_ai_is_reminded_of_the_language_after_everything_else(talk):
+    """A small model went on in Hindi after the user had switched to English: the old chat counted more than the rule at the top."""
+    class Reading(Script):
+        async def __call__(self, messages, tools, must_act=False):
+            self.last = messages[-1]["content"]
+            async for part in super().__call__(messages, tools, must_act):
+                yield part
+
+    await talk("मुझे मसाला डोसा चाहिए", Script("कौन सा?"))
+    script = Reading("Here you go.")
+    await talk("make it two please", script)
+    assert script.last.startswith("make it two please") and "(Language: English.)" in script.last
+
+
+@pytest.mark.parametrize("text, elsewhere", [
+    ("a masala dosa, deliver it to 22 Park Street", True), ("deliver it to my office in Koramangala instead", True), ("send this to my friend Asha", True),
+    ("office pe bhej do", True), ("can I change my address", True), ("deliver it to me", False), ("deliver to my home please", False), ("ghar pe bhej do", False),
+    ("deliver at 8 pm", False), ("deliver it to 12 MG Road", False), ("send me a dosa", False), ("bhej do", False), ("kuch bhejo", False),
+])
+def test_another_address(text, elsewhere):
+    assert genie.names_another_address(text, {"address": "12 MG Road, Bengaluru"}) == elsewhere
+
+
+async def test_code_says_that_the_address_stays(web, talk):
+    """A small model ordered the dosa and did not say a word about the address."""
+    events = await talk("a masala dosa, deliver it to 22 Park Street", Script([ADD, PREVIEW]))
+    assert "City centre, Bengaluru" in events[0]["text"] and "profile" in events[0]["text"]
+    assert (await web.get("/api/chat", headers=talk.session)).json()[1] == {"type": "text", "text": events[0]["text"].strip()}
+
+
+@pytest.mark.parametrize("promise", ["Okay!", "Okay, 300 ke andar kuch teekha dhundta hoon.", "Sure, let me look for a spicy dish."])
+async def test_a_promise_has_to_be_kept(web, talk, promise):
+    """Found with a small model: it said that it would search, and stopped. The user would have waited for ever."""
+    script = Script(promise, [ADD, PREVIEW])
+    events = await talk("kuch teekha khilao, 300 ke andar", script)
+    assert script.must_act and results(events, "preview_order")[0]["status"] == "done"
+    assert (await web.get("/api/chat", headers=talk.session)).json()[1] == {"type": "text", "text": promise}
+
+
+@pytest.mark.parametrize("message, reply", [("thanks!", "I'll be here when you are hungry."), ("what is jain food?", "It has no onion and no garlic.")])
+async def test_an_answer_in_words_stays_one(talk, message, reply):
+    script = Script(reply, "never reached")
+    await talk(message, script)
+    assert script.replies == ["never reached"]
+
+
+# ---- the stop button ----
+
+def interrupted(web, talk, script, method="POST", path="/api/chat/stop", body=None):
+    """The user does something else while the AI is still thinking."""
+    class Interrupted(Script):
+        async def __call__(self, messages, tools, must_act=False):
+            async for kind, value in super().__call__(messages, tools, must_act):
+                if kind == "message":
+                    self.answer = (await web.request(method, path, json=body, headers=talk.session)).json()
+                yield kind, value
+    return Interrupted(*script)
+
+
+async def test_stop_means_that_nothing_happens_any_more(web, talk):
+    await talk("hello", Script("Hi!"))
+    script = interrupted(web, talk, [[ADD, PREVIEW], "never reached"])
+    events = await talk("a masala dosa please", script)
+    assert script.answer == {"text": "Stopped. Nothing was ordered."} and events == [] and script.replies == ["never reached"]
+    assert (await web.get("/api/cart", headers=talk.session)).json()["items"] == []
+    script = Script("What would you like?")
+    await talk("hm", script)
+    assert script.seen == ["system", "user", "assistant", "user", "assistant", "user"]  # a chat that every AI accepts
+
+
+async def test_a_yes_after_a_stop_orders_nothing(web, talk):
+    events = await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    old = results(events, "preview_order")[0]["result"]["confirmation_id"]
+    await talk("make it two", interrupted(web, talk, [[("update_cart_item", {"dish_id": "D0001", "quantity": 2}), PREVIEW]]))
+    assert not results(await talk("yes", Script("What would you like?")), "place_order")
+    late = await web.post("/api/orders", json={"confirmation_id": old}, headers=talk.session)
+    assert late.json()["code"] == "CONFIRMATION_EXPIRED"  # also for an order that was already on its way to the shop
+
+
+async def test_stop_after_the_order_tells_the_truth(web, talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    await talk("haan", Script())
+    assert "ho chuka tha" in (await web.post("/api/chat/stop", headers=talk.session)).json()["text"]
+
+
+@pytest.mark.parametrize("many", range(5))
+async def test_a_stop_and_an_order_at_the_same_moment_agree(web, talk, many):
+    events = await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    confirmation = {"confirmation_id": results(events, "preview_order")[0]["result"]["confirmation_id"]}
+    order, stop = await asyncio.gather(web.post("/api/orders", json=confirmation, headers=talk.session), web.post("/api/chat/stop", headers=talk.session))
+    assert (stop.json()["text"] == "Stopped. Nothing was ordered.") == (order.status_code != 200)
+
+
+@pytest.mark.parametrize("method, path, body", [("DELETE", "/api/chat", None), ("POST", "/api/chat", {"message": "a biryani"})])
+async def test_a_reply_ends_when_the_chat_goes_on_without_it(web, talk, monkeypatch, method, path, body):
+    """New chat, or a message from another tab. The rest of the old answer used to end up in the new chat."""
+    await talk("hello", Script("Hi!"))
+    script = interrupted(web, talk, [[ADD, PREVIEW]], method, path, body)
+    if body:  # the other tab gets an answer of its own
+        inner = script.__class__.__call__
+
+        async def both(messages, tools, must_act=False):
+            if "a biryani" in str(messages[-1]):
+                yield "message", {"role": "assistant", "content": "Which one?"}
+                return
+            async for part in inner(script, messages, tools, must_act):
+                yield part
+        await talk("a masala dosa please", both)
+    else:
+        await talk("a masala dosa please", script)
+    assert (await web.get("/api/cart", headers=talk.session)).json()["items"] == []
+    assert "add_to_cart" not in (await web.get("/api/chat", headers=talk.session)).text

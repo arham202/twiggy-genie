@@ -37,7 +37,8 @@ function openView() {
   }
   comeOut($("kitchen"));
   for (const main of $("app").querySelectorAll("main")) main.hidden = main.id !== view;
-  $(view).focus({ preventScroll: true });  // so that the Tab key and screen readers go on in the new view
+  // So that the Tab key and screen readers go on in the new view. In the chat you can type at once, but a phone would open its keyboard.
+  $(view === "chat" && matchMedia("(hover: hover)").matches ? "message" : view).focus({ preventScroll: true });
   for (const link of $("app").querySelectorAll("nav a")) link.ariaCurrent = link.hash === `#${view}` ? "page" : null;
   if (view === "menu") search();
   if (view === "orders") showOrders();
