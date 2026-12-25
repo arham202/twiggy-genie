@@ -22,13 +22,13 @@ export function openLanding(user) {
   $("open-account").textContent = me ? "My chat" : "Log in";
 }
 
-/** Without an account the visitor gets a private demo account, set up as the sentence under the wish says. */
-async function visitor() {
+/** Without an account the visitor gets a private demo account. With a wish it is set up as the sentence under it says. */
+async function visitor(wish) {
   if (me) return me;
   const form = $("wish").elements, demo = await api("POST", "/demo");
+  if (!wish) return demo;
   const wanted = { diet: form.diet.value, allergens: form.allergen.value ? [form.allergen.value] : [], city: form.city.value, budget: +form.budget.value };
-  if (Object.keys(wanted).every((key) => String(demo[key]) === String(wanted[key]))) return demo;
-  return api("PUT", "/me", { ...demo, ...wanted, address: demo.address.replace(demo.city, wanted.city) });
+  return api("PUT", "/me", { ...wanted, name: "Guest", address: wanted.city === demo.city ? demo.address : "" });  // no address: the middle of the city
 }
 
 /** enter(user, wish) opens the app. */
@@ -39,7 +39,7 @@ export function startLanding(enter) {
     problem.textContent = "";
     if (wish) mood("cooking");
     // He needs a moment to jump into the cooker.
-    try { await enter((await Promise.all([visitor(), wish && new Promise((done) => setTimeout(done, 450))]))[0], wish); } catch (error) {
+    try { await enter((await Promise.all([visitor(wish), wish && new Promise((done) => setTimeout(done, 450))]))[0], wish); } catch (error) {
       mood("sorry", 4);
       problem.textContent = error.message;
     }

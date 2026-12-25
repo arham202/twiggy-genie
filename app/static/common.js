@@ -23,6 +23,9 @@ export function icon(name) {
   return box;
 }
 
+/** "What happened. Ask the user..." The last part of a refusal is meant for an AI, so people do not see it. */
+export const human = (message) => message.split(/ (?:Ask|Call|Tell) /)[0];
+
 /** Call our API. A refusal becomes an Error whose message can be shown to the user. */
 export async function api(method, path, body, token) {
   const response = await fetch("/api" + path, {
@@ -32,8 +35,10 @@ export async function api(method, path, body, token) {
   });
   const data = await response.json().catch(() => ({}));
   if (response.ok) return data;
+  // Logged out in another tab or on another device. A wrong password has a code, and a friend in a group order has a token.
+  if (response.status === 401 && !data.code && !token) document.dispatchEvent(new Event("loggedout"));
   const text = data.message ?? (typeof data.detail === "string" ? data.detail : "Please check what you entered.");
-  throw Object.assign(new Error(response.status >= 500 ? "Something went wrong. Please try again." : text), { code: data.code });
+  throw Object.assign(new Error(response.status >= 500 ? "Something went wrong. Please try again." : human(text)), { code: data.code, status: response.status });
 }
 
 /** The picture of a dish. Sizes share one: "Masala Dosa (Large)" and "Masala Dosa (Combo)" look the same. */
@@ -48,26 +53,37 @@ export const chillies = (level) => level > 0 && h("span", { class: "spice", role
   Array.from({ length: level }, () => icon("chilli")));
 
 /** Why a dish is kept from someone, in three words. rule is the allergen or the diet that blocks it. */
-export const why = (rule) => ({ veg: "Not vegetarian", jain: "Not Jain", eggetarian: "Has meat or fish" })[rule] ?? `Has ${label(rule)}`;
+export const why = (rule) => ({ veg: "Not vegetarian", jain: "Not Jain", eggetarian: "Has meat or fish", onion: "May have onion", garlic: "May have garlic" })[rule]
+  ?? `Has ${label(rule)}`;
 
 /** For sorting a full menu: what this person can have comes first. */
 export const allowedFirst = (a, b) => b.allowed - a.allowed;
 
 /** One dish on a menu. action is what goes on the right, unless the dish is not allowed for this person. */
 export function dishRow(dish, action) {
-  const [, allergen, diet] = dish.blocked_reason?.match(/contains (\w+),|fit a (\w+) diet/) ?? [];
   const blocked = dish.allowed === false;
   return h("li", { class: blocked ? "dish blocked" : "dish" },
     picture(dish.name),
     h("span", { class: "name" }, vegMark(dish.veg_type), dish.name),
     h("span", { class: "facts" }, h("b", {}, rupees(dish.price)), `, ${dish.eta_minutes} min`, chillies(dish.spice_level)),
-    blocked ? h("span", { class: "why" }, why(allergen ?? diet)) : action);
+    blocked ? h("span", { class: "why" }, why(dish.blocked_by)) : action);
 }
 
-/** − 2 + */
-export function stepper(name, quantity, onchange) {
-  return h("span", { class: "stepper" },
-    h("button", { type: "button", "aria-label": `One less ${name}`, onclick: () => onchange(quantity - 1) }, icon("minus")),
-    h("output", {}, quantity),
-    h("button", { type: "button", "aria-label": `One more ${name}`, onclick: () => onchange(quantity + 1) }, icon("plus")));
+/** − 2 + . The number follows every click at once, and one request follows the last click. save(quantity) paints the list again. */
+export function stepper(name, quantity, save) {
+  const number = h("output", {}, quantity);
+  let timer;
+  const button = (text, image, by) => h("button", { type: "button", "aria-label": `${text} ${name}`, onclick: () => {
+    number.textContent = quantity = Math.max(0, Math.min(100, quantity + by));
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const focused = buttons.find((one) => one === document.activeElement)?.ariaLabel;
+      buttons.forEach((one) => (one.disabled = true));
+      await save(quantity);
+      // The new list has new buttons. Someone who uses the keyboard goes on where they were.
+      if (focused) [...document.querySelectorAll(".stepper button")].find((one) => one.ariaLabel === focused)?.focus();
+    }, 300);
+  } }, icon(image));
+  const buttons = [button("One less", "minus", -1), button("One more", "plus", 1)];
+  return h("span", { class: "stepper" }, buttons[0], number, buttons[1]);
 }

@@ -1,15 +1,16 @@
 // Starts the page: who is logged in, the forms, and which view is open.
 
 import { $, api, h, icon, label } from "./common.js";
-import { openBoard, refreshCart, resumeOrder, showRules, showShare, startBoard } from "./board.js";
-import { closeOldButtons, newChat, send, show, startChat } from "./chat.js";
+import { lookAround, openBoard, refreshCart, resumeOrder, showRules, showShare, startBoard } from "./board.js";
+import { isBusy, newChat, restore, send, startChat } from "./chat.js";
 import { comeOut, mood, startGenie } from "./genie.js";
 import { ALLERGENS, openLanding, startLanding } from "./landing.js";
 import { search, startMenu } from "./menu.js";
+import { showOrders, startOrders } from "./orders.js";
 import { soundIsOn, switchSound } from "./sound.js";
 
 const page = document.documentElement;
-const VIEWS = ["chat", "menu", "connect", "profile"];
+const VIEWS = ["chat", "menu", "orders", "connect", "profile"];
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 let me = null;
 
@@ -39,6 +40,8 @@ function openView() {
   $(view).focus({ preventScroll: true });  // so that the Tab key and screen readers go on in the new view
   for (const link of $("app").querySelectorAll("nav a")) link.ariaCurrent = link.hash === `#${view}` ? "page" : null;
   if (view === "menu") search();
+  if (view === "orders") showOrders();
+  if (view === "profile") refreshProfile();
   if (view === "chat") $("scroll").scrollTop = $("scroll").scrollHeight;
 }
 
@@ -69,11 +72,7 @@ async function settle(user, old) {
   me = user;
   localStorage.setItem("returning", "yes");
   showMe();
-  $("log").replaceChildren();
-  for (const event of old) {
-    if (event.type === "user") closeOldButtons();
-    show(event);
-  }
+  restore(old);
   await Promise.all([refreshCart(), resumeOrder()]);
   showShare(me.share_code);
 }
@@ -82,11 +81,27 @@ function showMe() {
   $("me").textContent = me.name;
   showRules(me);
   fillProfile($("profile-form"), me);
-  const [greeting, idea] = moment(+page.dataset.hour);
-  $("greeting").textContent = greeting.replace("you", me.name);
-  const last = me.allergens.length ? `Something with ${label(me.allergens[0]).replace(/nut$/, "nuts")}` : "Surprise me, under ₹250";
-  $("ideas").replaceChildren(...[idea, "My usual, please", "Bhook lagi hai, 200 ke andar kuch bhejo", last]
-    .map((text) => h("li", {}, h("button", { onclick: () => send(text) }, text))));
+  $("greeting").textContent = moment(+page.dataset.hour)[0].replace("you", me.name);
+  showIdeas();
+}
+
+/** Genie or another assistant may have saved an allergy since. With an old form, "Save" would delete it again. */
+async function refreshProfile() {
+  me = await api("GET", "/me").catch(() => me);
+  showMe();
+}
+
+/** Things to say to Genie. The usual only for someone who has one in this city, and a test of the house rules for someone with an allergy. */
+async function showIdeas() {
+  const { dishes } = await api("GET", "/usual").catch(() => ({ dishes: [] }));
+  const allergen = me.allergens[0] && label(me.allergens[0]).replace(/(nut|egg)$/, "$1s");
+  const ideas = [
+    [moment(+page.dataset.hour)[1]],
+    [dishes.length ? "My usual, please" : "Surprise me, under ₹250"],
+    ["Bhook lagi hai, 200 ke andar kuch bhejo"],
+    allergen ? [`Test me: ask for something with ${allergen}`, `Something with ${allergen}`] : ["Dinner for two under ₹700"],
+  ];
+  $("ideas").replaceChildren(...ideas.map(([text, message = text]) => h("li", {}, h("button", { onclick: () => send(message) }, text))));
 }
 
 /** What to say at this hour in India, and what people eat then. */
@@ -145,6 +160,7 @@ function startAccount() {
   });
   $("new-chat").onclick = async () => {
     await newChat();
+    showIdeas();
     mood("hello", 3);
     if (matchMedia("(hover: hover)").matches) $("message").focus();
   };
@@ -215,6 +231,28 @@ function startSound() {
   paint();
 }
 
+/** Keep the board fresh when something happens elsewhere: a friend adds a dish, or Claude orders for you. Only while someone is
+ *  here to see it, because a forgotten tab would keep the free database awake day and night. */
+function startLooking() {
+  let lastMove = Date.now();
+  const look = () => { if (me && !document.hidden && !isBusy()) lookAround().catch(() => {}); };
+  for (const sign of ["pointermove", "pointerdown", "keydown"]) document.addEventListener(sign, () => {
+    if (Date.now() - lastMove > 60_000) look();  // back from a break
+    lastMove = Date.now();
+  }, { passive: true });
+  document.addEventListener("visibilitychange", look);
+  setInterval(() => { if (Date.now() - lastMove < 10 * 60_000) look(); }, 5000);
+}
+
+/** Logged out in another tab or on another device: start from the beginning, with the login open. */
+document.addEventListener("loggedout", () => {
+  if (!me) return;
+  me = null;
+  localStorage.removeItem("returning");
+  if (!VIEWS.includes(location.hash.slice(1))) history.replaceState(null, "", "#chat");
+  location.reload();
+});
+
 // ---- start ----
 
 startGenie();
@@ -223,6 +261,8 @@ startAccount();
 startBoard();
 startChat();
 startMenu();
+startOrders();
+startLooking();
 startConnect();
 startSound();
 console.log("%cYou looked under the lid.", "font: 700 22px system-ui; color: #d30f6b", "\nThe house rules are not in here. They live on the server, in app/guard.py, where nobody can talk them out of it.");

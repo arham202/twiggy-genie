@@ -97,7 +97,7 @@
     <section id="anywhere">
       <div>
         <h2>Or ask the AI you already use</h2>
-        <p>Twiggy is an MCP server. Claude, Cursor or an agent of your own gets the same 11 tools as Genie, and the same rules. It can’t switch them off either.</p>
+        <p>Twiggy is an MCP server. Claude, Cursor or an agent of your own gets the same 12 tools as Genie, and the same rules. It can’t switch them off either.</p>
         <div class="copy"><input id="mcp-address" readonly aria-label="Address of the MCP server"><button class="outline" data-copy="mcp-address">Copy</button></div>
         <button id="get-token" class="yes">Get a token</button>
       </div>
@@ -150,7 +150,8 @@
     <nav>
       <a href="#chat">Chat</a>
       <a href="#menu">Menu</a>
-      <a href="#connect">Connect</a>
+      <a href="#orders">Orders</a>
+      <a class="wide" href="#connect">Connect</a>
       <a href="#profile" id="me">Profile</a>
       <button class="sound plain"></button>
     </nav>
@@ -189,6 +190,13 @@
     <div id="results"></div>
   </main>
 
+  <main id="orders" tabindex="-1" hidden>
+    <h1>Your orders</h1>
+    <p id="orders-note" role="status"></p>
+    <p id="no-orders" class="row" hidden><a class="yes" href="#chat">Ask Genie</a><a class="outline" href="#menu">Read the menus</a></p>
+    <div id="past-orders"></div>
+  </main>
+
   <main id="connect" tabindex="-1" hidden>
     <h1>Order from any AI assistant</h1>
     <div class="sheet">
@@ -211,6 +219,7 @@
       <p class="problem" role="alert"></p>
       <div class="row"><button class="primary">Save</button><button type="button" id="forget" class="outline">Forget our chat</button><button type="button" id="logout" class="outline">Log out</button></div>
       <p id="saved" role="status"></p>
+      <p>Do you use Claude or Cursor? <a href="#connect">Connect your own AI assistant</a></p>
     </form>
   </main>
 </div>
@@ -230,7 +239,7 @@
       <p id="order-about"></p>
       <ol id="stages"></ol>
       <p class="hint">Demo orders move fast: about 6 minutes from start to finish. The coriander is free.</p>
-      <button id="cancel" class="outline">Cancel this order</button>
+      <div class="row"><button id="cancel" class="outline">Cancel this order</button><a class="outline" href="#orders">All orders</a></div>
     </section>
 
     <section id="cart">
@@ -256,9 +265,9 @@
 
 <!-- Used by both the sign-up form and the profile page -->
 <template id="profile-fields">
-  <label>Name <input name="name" autocomplete="given-name" maxlength="40" required></label>
+  <label>Name <input name="name" autocomplete="given-name" maxlength="40" pattern=".*\S.*" title="Your name" required></label>
   <label>City <select name="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
-  <label>Delivery address <input name="address" autocomplete="street-address" maxlength="200" required></label>
+  <label>Delivery address <input name="address" autocomplete="street-address" maxlength="200" pattern=".*\S.*" title="Where the food should go" required></label>
   <fieldset><legend>I eat</legend>
     <label class="pill"><input type="radio" name="diet" value="nonveg" checked>Everything</label>
     <label class="pill"><input type="radio" name="diet" value="eggetarian">Veg and egg</label>
@@ -266,7 +275,7 @@
     <label class="pill"><input type="radio" name="diet" value="jain">Jain</label>
   </fieldset>
   <fieldset class="allergens"><legend>I am allergic to</legend></fieldset>
-  <label>Budget for one order <input name="budget" type="number" min="1" inputmode="numeric" placeholder="No limit"><small>In rupees. Above it, or above ₹2,000, we ask you first.</small></label>
+  <label>Budget for one order <input name="budget" type="number" min="1" max="100000" inputmode="numeric" placeholder="No limit"><small>In rupees. Above it, or above ₹2,000, we ask you first.</small></label>
 </template>
 
 </body>

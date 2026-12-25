@@ -52,7 +52,7 @@ button:disabled { cursor: default; opacity: .5 }
 .yes:hover:enabled { background: #ffd04d; scale: 1.03 }
 .primary { background: var(--ground); color: #fff }
 .primary:hover:enabled { background: var(--deep) }
-.outline { border: 2px solid var(--line) }
+.outline { border: 2px solid var(--line); font-weight: 700 }
 .outline:hover:enabled { border-color: currentColor }
 .plain { text-decoration: underline; text-underline-offset: .2em; min-height: 2.75rem; padding: 0; justify-self: start }
 .plain:hover { text-decoration-thickness: 2px }
@@ -333,7 +333,6 @@ summary::-webkit-details-marker { display: none }
 #stages .past::before { background: var(--ground); border-color: var(--ground) }
 #stages .now { color: var(--ink); font-weight: 800; font-size: 1.125rem }
 #stages .now::before { width: 1.75rem; height: 1.75rem; margin: 0; border: 0; border-radius: 0; background: url(img/tiffin.webp) 50% / contain no-repeat; animation: hop 1.6s infinite var(--ease) }
-#cancel { justify-self: start }
 
 /* The mark on every food label in India: a green dot, a brown triangle, or an amber oval for egg. */
 .mark { display: inline-grid; width: 1rem; height: 1rem; flex: none; border: 1.5px solid; border-radius: 2px; background: #fff; place-items: center; color: var(--leaf); vertical-align: .0625rem; margin-right: .375rem }
@@ -352,6 +351,13 @@ summary::-webkit-details-marker { display: none }
 article { background: var(--paper); border-radius: 1.75rem; padding: 1.375rem 1.5rem 1rem }
 .about { margin-bottom: .75rem }
 .about .icon { color: #b97900; margin-right: .125rem }
+#past-orders { display: grid; gap: 1.25rem }
+#no-orders .outline { border-color: #fff9 }
+.past-order ul { grid-template-columns: minmax(0, 1fr) }
+.past-order .row { align-items: center; border-top: 2px dashed var(--line); margin-top: .5rem; padding: .75rem 0 .5rem }
+.past-order .row strong { margin-right: auto; font-size: 1.375rem; font-weight: 800; font-variant-numeric: tabular-nums }
+.past-order .about b { color: var(--ink) }
+.past-order .about .running { color: var(--ground) }
 article ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: .25rem 1.5rem }
 .dish { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; grid-template-areas: "picture name action" "picture facts action"; align-items: center; gap: 0 .75rem; padding: .375rem 0 }
 .dish img, .blocked::before { grid-area: picture; width: 4.75rem; margin: -.125rem; transition: scale .5s var(--bounce), translate .4s var(--ease), rotate .4s var(--ease) }
@@ -442,7 +448,7 @@ dd pre { max-height: none }
   #app .brand { font-size: 0 }
   .logo { display: block; width: 2.75rem; height: 2.75rem }
   nav { gap: 0 }
-  nav a, nav button { padding: 0 .75rem }
+  nav a, nav button { padding: 0 .625rem }
   #me { display: block; line-height: 2.75rem; max-width: 5.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   #scroll { padding: .75rem .875rem; mask: linear-gradient(#0000, #000 1rem) }
   #chat-empty { padding-top: 1rem }
@@ -452,6 +458,7 @@ dd pre { max-height: none }
   #search { grid-template-columns: 1fr 1fr }
   article { padding: 1.125rem 1rem .5rem }
   article ul { grid-template-columns: minmax(0, 1fr) }
+  .past-order .row strong { flex: 1 0 100% }
   .guest { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem .75rem 2rem }
   .guest #board { position: static; order: 0; translate: none; max-height: none; display: block; border-radius: 1.75rem }
   .guest #board-body { visibility: visible; padding: 1.25rem }

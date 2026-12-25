@@ -21,7 +21,7 @@
     <img src="/static/img/wave.webp" alt="" width="330" height="439">
   </div>
   <form id="join" class="sheet" hidden>
-    <label>Your name <input name="name" autocomplete="given-name" maxlength="20" required></label>
+    <label>Your name <input name="name" autocomplete="given-name" maxlength="20" pattern=".*\S.*" title="Your name" required></label>
     <fieldset><legend>I eat</legend>
       <label class="pill"><input type="radio" name="diet" value="nonveg" checked>Everything</label>
       <label class="pill"><input type="radio" name="diet" value="eggetarian">Veg and egg</label>
