@@ -208,15 +208,31 @@ async def test_a_yes_still_counts_after_the_ai_was_busy(talk):
     assert results(await talk("yes", Script(PLACE)), "place_order")[0]["result"]["status"] == "PLACED"
 
 
-async def test_expensive_order_needs_a_second_yes_in_a_new_message(talk):
+@pytest.mark.parametrize("first_yes, question, second_yes", [
+    ("yes", "Should I place it anyway?", "Place it anyway"),
+    ("haan kar do", "Phir bhi order kar doon?", "Phir bhi order kar do"),
+    ("हाँ कर दो", "फिर भी ऑर्डर कर दूँ?", "फिर भी ऑर्डर कर दो"),
+])
+async def test_expensive_order_needs_a_second_yes_in_a_new_message(talk, first_yes, question, second_yes):
+    """Found while trying the demo: the AI answered the refusal with the same preview again, so every yes led to the next refusal."""
     await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
-    agreed = ("place_order", {"confirmation_id": "latest", "acknowledged_total": 3430, "message": "It is on its way!"})
-    question = ("ask_user", {"question": "That is ₹3430. What should I do?", "options": ["Place it anyway", "Make it cheaper", "Cancel"]})
-    events = await talk("yes", Script(PLACE, agreed, question))
-    assert [e["result"].split(":")[0] for e in results(events, "place_order")] == ["ASK_USER", "NOT_ALLOWED"]  # no instant retry
+    script = Script(PLACE, PREVIEW)
+    events = await talk(first_yes, script)
+    assert script.offered == [{"place_order"}]  # after a yes there is nothing else to do, and the question comes from code
+    assert [e["result"].split(":")[0] for e in results(events, "place_order")] == ["ASK_USER"]
     assert not [e for e in events if e["type"] == "text"]  # "It is on its way!" would have been a lie
-    assert events[-2]["options"][0] == "Place it anyway"
-    assert results(await talk("Place it anyway", Script(agreed)), "place_order")[0]["result"]["total"] == 3430
+    assert events[-2]["question"].startswith("The total is ₹3,430, which is above ₹2,000.") and events[-2]["question"].endswith(question)
+    assert events[-2]["options"][0] == second_yes
+    placed = results(await talk(second_yes, Script(("place_order", {"confirmation_id": "cnf_misspelled"}))), "place_order")
+    assert placed[0]["result"]["total"] == 3430
+
+
+async def test_no_after_the_second_question_orders_nothing(talk):
+    await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
+    await talk("yes", Script(PLACE))
+    script = Script("Okay, nothing ordered.")
+    await talk("Cancel", script)
+    assert "place_order" not in script.offered[0]
 
 
 async def test_the_model_cannot_raise_the_users_limit(talk):
@@ -225,7 +241,7 @@ async def test_the_model_cannot_raise_the_users_limit(talk):
     raised = ("preview_order", {"max_total": 700})
     events = await talk("make it two", Script([("update_cart_item", {"dish_id": "D0001", "quantity": 2}), raised]))
     assert "over the limit of ₹350" in results(events, "preview_order")[0]["result"]["ask_reasons"][0]
-    assert results(await talk("yes", Script(PLACE, "It is over your limit.")), "place_order")[0]["status"] == "refused"
+    assert results(await talk("yes", Script(PLACE)), "place_order")[0]["status"] == "refused"
 
 
 @pytest.mark.parametrize("answer, asks_again", [("actually 600 is fine", True), ("ok, my limit is 700", False), ("forget the limit", False)])
