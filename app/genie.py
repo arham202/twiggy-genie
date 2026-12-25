@@ -204,13 +204,16 @@ def open_cart(messages: list[dict]) -> list[dict]:
     return [] if "order_id" in latest else latest.get("items", [])
 
 
-def asks_to_confirm_cart(reply: str, messages: list[dict]) -> bool:
-    """ "I picked the Kadai Paneer. Please confirm!" needs the preview, or the user has to say yes twice. Only if he names a dish that is
+SAYS_NO = re.compile(r"\b(?:no|not|don'?t|cancel|stop|leave|later|nahi+n?|mat|rehne)\b|नहीं|मत|रहने", re.IGNORECASE)
+
+
+def talks_about_the_cart(reply: str, messages: list[dict]) -> bool:
+    """ "The Kadai Paneer is in your cart" needs the preview beside it, or the user has to say yes twice. Only if he names a dish that is
     in the cart: an old cart must not come back beside "No pizza here. Please confirm if Chinese is fine", because an ok would order it."""
-    names = [item["name"].split(" (")[0].lower() for item in open_cart(messages)]
     question = split_questions(reply)[1]
     asked_else = question and not ABOUT_ORDERING.search(question)
-    return bool(ABOUT_ORDERING.search(reply)) and not asked_else and any(name in reply.lower() for name in names)
+    names = [item["name"].split(" (")[0].lower() for item in open_cart(messages)]
+    return not asked_else and any(name in reply.lower() for name in names)
 
 
 def answers_a_preview(messages: list[dict]) -> bool:
@@ -628,7 +631,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     # and also after a yes to such a question. The same for "actually 1000 is fine": the total has to be checked against the new limit.
     owes_preview = only_a_limit(text) and bool(open_cart(messages))
     said = " ".join(message["content"] for message in last_reply(messages) if message["role"] == "assistant")
-    asked_for_yes = ABOUT_ORDERING.search(last_question(messages)) or open_cart(messages) and ABOUT_ORDERING.search(said)
+    asked_for_yes = ABOUT_ORDERING.search(last_question(messages)) or open_cart(messages) and ABOUT_ORDERING.search(f"{said} {text}")
     if is_yes(text) and not may_order and asked_for_yes:
         first = [own_call("preview_order", {})]
 
@@ -679,7 +682,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                 must_act = must_ask
             if note:
                 reply["content"], note = f"{note}\n\n{reply['content']}".strip(), ""  # so that a reload shows it too
-            if not totals["tool_calls"] and asks_to_confirm_cart(reply["content"], messages):
+            if not totals["tool_calls"] and not SAYS_NO.search(text) and talks_about_the_cart(reply["content"], messages):
                 owes_preview = True
             if owes_preview and not reply.get("tool_calls"):
                 reply["tool_calls"] = [own_call("preview_order", {})]

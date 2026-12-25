@@ -211,15 +211,22 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
 @pytest.mark.parametrize("reply, shows", [
     ("I selected the Mysore Masala Dosa for you. Please confirm if this looks good!", True), ("Mysore masala dosa hai cart mein. Order kar doon?", True),
     ("Mysore Masala Dosa (Large) is in your cart, just confirm with a yes to place it.", True),
-    ("No pizza here. Please confirm if Chinese is fine.", False), ("The Mysore Masala Dosa has no peanuts.", False),
+    ("No pizza here. Please confirm if Chinese is fine.", False), ("Yes, the Mysore Masala Dosa is quite spicy.", True),
     ("I can place the Mysore Masala Dosa. Or would you like Chinese?", False),
 ])
-async def test_who_asks_for_a_yes_shows_the_preview(talk, reply, shows):
-    """Found on the live site: he asked for a confirmation without the preview, so the user had to say yes twice."""
+async def test_who_talks_about_the_cart_shows_the_preview(talk, reply, shows):
+    """Found on the live site, three times in other words: he spoke of the cart without the preview, so the user had to say yes twice."""
     await talk("a masala dosa please", Script([ADD, PREVIEW]))
     events = await talk("the first one, one portion", Script(reply))
     assert bool(results(events, "preview_order")) == shows
-    assert bool(results(await talk("yes, place it", Script("What would you like?")), "place_order")) == shows
+    events = await talk("yes, place it", Script())
+    assert bool(results(events, "place_order")) == shows  # and never only words: one model said "Enjoy your meal!", and nothing was ordered
+    assert bool(results(events, "preview_order")) != shows
+
+
+async def test_after_a_no_the_preview_does_not_come_back(talk):
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    assert not results(await talk("no, leave it", Script("Fine. The Mysore Masala Dosa stays in your cart.")), "preview_order")
 
 
 @pytest.mark.parametrize("words, shown", [

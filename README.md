@@ -43,7 +43,7 @@ docker compose up           # http://localhost:8000
 ```
 
 ```bash
-docker compose exec app pytest                      # 521 tests of all the rules, without any AI, about a minute
+docker compose exec app pytest                      # 522 tests of all the rules, without any AI, about a minute
 docker compose exec app python evals/run_evals.py   # 40 real conversations, 10 to 15 minutes on the free tier
 docker compose exec app python -m evals.edits       # 11 more, with swaps, changed limits and a changed mind
 ```
