@@ -42,6 +42,26 @@ async def test_sign_up_log_in_and_profile(web):
         assert (await asha.post("/api/login", json={"email": "ASHA@example.com", "password": "correct horse"})).status_code == 200
 
 
+async def test_nobody_can_guess_a_password_for_hours(web):
+    async with browser() as owner, browser() as thief:
+        await owner.post("/api/signup", json=ASHA | {"email": "guess@example.com"})
+        login = {"email": "guess@example.com", "password": ASHA["password"]}
+        answers = [(await thief.post("/api/login", json=login | {"password": "wrong password"}, headers={"X-Real-IP": "6.6.6.6"})).status_code for _ in range(11)]
+        assert answers == [401] * 10 + [429]
+        assert (await thief.post("/api/login", json=login, headers={"X-Real-IP": "6.6.6.6"})).json()["code"] == "TOO_MANY_TRIES"
+        assert (await owner.post("/api/login", json=login)).status_code == 200  # the owner sits somewhere else and is not locked out
+
+
+@pytest.mark.parametrize("wrong", [{"budget": 10**12}, {"lat": 999, "lng": 0}, {"lat": 0, "lng": 1e308}, {"name": "   "}, {"name": "A\0"}, {"allergens": ["x" * 1000]}])
+async def test_impossible_profiles_are_refused_and_not_a_crash(web, wrong):
+    assert (await web.post("/api/eval/token", json=wrong)).status_code == 422
+
+
+@pytest.mark.parametrize("diet, city", [("Vegetarian", "bangalore"), ("NON-VEG", "MUMBAI"), ("jain", " delhi ")])
+async def test_eval_token_understands_other_spellings(web, diet, city):
+    assert (await web.post("/api/eval/token", json={"diet": diet, "city": city})).status_code == 200
+
+
 async def test_a_database_that_went_to_sleep(web):
     """Free hosted databases cut idle connections. Without a check, the next visitor got an error."""
     async with pool.connection() as conn:
@@ -157,6 +177,36 @@ async def test_demo_account_has_a_usual(web):
     assert (await web.post("/api/login", json={"email": "ravi@twiggy.demo", "password": "twiggy-demo"})).status_code == 200
 
 
+async def test_past_orders(web):
+    async with browser() as visitor, browser() as stranger:
+        await visitor.post("/api/demo")
+        await stranger.post("/api/signup", json=ASHA | {"email": "stranger@example.com"})
+        orders = (await visitor.get("/api/orders")).json()
+        assert [order["items"][0]["dish_id"] for order in orders] == ["D2101", "D0751", "D2101"]
+        assert orders[0] == (await visitor.get("/api/orders/latest")).json()
+        assert (await stranger.get("/api/orders")).json() == []
+
+
+async def test_the_host_can_change_what_a_friend_added(web):
+    """Found by a tester: a friend put 100 dishes into the cart, and the host could not remove them."""
+    async with browser() as host, browser() as other:
+        for visitor, email in ((host, "host2@example.com"), (other, "other@example.com")):
+            await visitor.post("/api/signup", json=ASHA | {"email": email, "allergens": [], "diet": "nonveg"})
+        await host.post("/api/cart/items", json={"dish_id": "D0001"})
+        link = f"/api/group/{(await host.post('/api/group')).json()['code']}"
+        friend = {"Authorization": f"Bearer {(await web.post(f'{link}/join', json={'name': 'Rahul'})).json()['token']}"}
+        await web.put(f"{link}/items/D0001", json={"quantity": 100}, headers=friend)
+        menu = (await web.get(f"{link}/menu", headers=friend)).json()
+        guest_id = menu["me"]["id"]
+        assert [item["guest_id"] for item in menu["cart"]["items"]] == [None, guest_id]
+
+        assert (await other.put("/api/cart/items/D0001", json={"quantity": 0, "guest_id": guest_id})).json()["code"] == "NOT_IN_CART"
+        cart = (await host.put("/api/cart/items/D0001", json={"quantity": 0})).json()  # the host's own dosa, and nobody else's
+        assert [(item["guest_id"], item["quantity"]) for item in cart["items"]] == [(guest_id, 100)]
+        await host.delete("/api/group")
+        assert (await host.put("/api/cart/items/D0001", json={"quantity": 0, "guest_id": guest_id})).json()["items"] == []
+
+
 async def test_group_order(web):
     async with browser() as host, browser() as friend:
         await host.post("/api/signup", json=ASHA | {"email": "host@example.com", "allergens": [], "budget": None})
@@ -189,3 +239,17 @@ async def test_group_order(web):
         order = await host.post("/api/orders", json={"confirmation_id": new})
         assert order.status_code == 200 and order.json()["total"] == 343 + 2 * 286
         assert (await friend.put(f"{link}/items/D0002", json={"quantity": 1})).status_code == 404  # closed after ordering
+
+
+async def test_two_friends_with_one_name_keep_their_own_warnings(web):
+    """The warnings were collected by name, so the second Sam hid what the first one is allergic to."""
+    async with browser() as host:
+        await host.post("/api/signup", json=ASHA | {"email": "sams@example.com", "allergens": [], "budget": None})
+        await host.post("/api/cart/items", json={"dish_id": "D0001"})
+        link = f"/api/group/{(await host.post('/api/group')).json()['code']}"
+        for allergens in (["sesame"], ["mustard"], []):
+            token = (await web.post(f"{link}/join", json={"name": "Sam", "allergens": allergens})).json()["token"]
+            async with browser() as sam:
+                await sam.put(f"{link}/items/D0001", json={"quantity": 1}, headers={"Authorization": f"Bearer {token}"})
+        reasons = " ".join((await host.post("/api/orders/preview", json={})).json()["ask_reasons"])
+    assert "sesame" in reasons and "mustard" in reasons

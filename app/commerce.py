@@ -13,9 +13,9 @@ from datetime import datetime, timezone
 
 from .db import pool
 from .delivery import CAN_CANCEL, distance_km, eta_minutes, status_at
-from .guard import Refusal, blocked, normalise_allergens, unlabelled
+from .guard import STRICTER, Refusal, blocked, normalise_allergens, unlabelled
 from .models import AllergyList, Cart, CartLine, Dish, Menu, MenuDish, Order, Preview, Restaurant, RestaurantHit
-from .models import SearchResult, Usual, UsualDish
+from .models import SavedDiet, SearchResult, Usual, UsualDish
 
 ASK_ABOVE = 2000          # rupees: above this the user must be asked again
 CONFIRMATION_MINUTES = 10
@@ -51,7 +51,10 @@ def _words(text: str) -> set[str]:
 
 
 # Assistants also put tastes into the query. One searched for "spicy", was told that Bengaluru has nothing like it, and believed it.
-NOT_FOOD = _words("a and any best breakfast dinner dish dishes eat food for good items lunch meal nice options or order please snacks some something tasty the with")
+NOT_FOOD = _words("""a and any best breakfast dinner dish dishes eat food for good items lunch meal nice options or order please snacks some something
+    tasty the with i we me my want need get give bring one two three four people person plate portion ek do teen char aur kuch koi mujhe hume ka ki ke ko
+    wala wali chahiye bhejo bhej de dena dedo lao mangao khana khilao dikhao batao hai bhi""")
+HINDI = {"meetha": "sweet", "mithai": "sweet", "anda": "egg", "murgh": "chicken", "machli": "fish", "jhinga": "prawn", "chawal": "rice"}
 SPICY = {"spicy", "hot", "teekha", "masaledar"}
 
 # "No dairy or peanuts" must never find peanuts. Reading such words wrongly is dangerous, so the assistant is told how to say it.
@@ -85,7 +88,7 @@ async def search_restaurants(
     text = re.sub(r"\bnon[\s-]?veg\w*", "nonveg", (query or "").lower())
     if EXCLUDES.search(text):
         return SearchResult(note=HOW_TO_EXCLUDE, exact_match=False, left_out={}, restaurants=[], filters_from_profile=profile)
-    words = _words(text) - NOT_FOOD
+    words = {HINDI.get(word, word) for word in _words(text) - NOT_FOOD}
     if words & SPICY and min_spice is None:
         min_spice = 3
     if "mild" in words and max_spice is None:
@@ -109,6 +112,10 @@ async def search_restaurants(
     found = [_dish(user, row) for row in rows]
     if max_eta_minutes is not None:
         found = [dish for dish in found if dish["eta_minutes"] <= max_eta_minutes]
+
+    # "2 chicken biryani" is a quantity. A number counts only in the name of a restaurant, such as "Dosa Junction 7".
+    if not any(" ".join(dish["restaurant_name"].lower().split()[-2:]) in text for dish in found):
+        words = {word for word in words if not word.isdigit()}
 
     # Keep the dishes that match the most words. "paneer biryani" in a city without biryani
     # therefore still finds other paneer dishes, and the note says the match is not exact.
@@ -170,19 +177,21 @@ async def _search_note(user: dict, wanted: str, exact: bool, any_hits: bool, lef
 
 
 async def cuisines_for(user: dict) -> str:
-    """What is open now and safe for this user, and what is not: "Healthy from ₹228, South Indian from ₹184. Open, but blocked
-    by their diet or allergies: Chinese (soy)". Without it, assistants tried one cuisine after another, or offered a closed one."""
+    """What is open now and safe for this user, and what is not: "South Indian from ₹184 (Idli Sambar, Masala Dosa). Open, but blocked
+    by their diet or allergies: Chinese (soy)". Without it, assistants tried one cuisine after another, or offered a closed one.
+    Without the names of the dishes, Genie once offered samosa and sev puri, which nobody here sells."""
     async with pool.connection() as conn:
         dishes = await (await conn.execute(
             f"select {DISH_COLUMNS} from dishes d join restaurants r on r.id = d.restaurant_id where r.city = %s and r.is_open", (user["city"],)
         )).fetchall()
-    cheapest, reasons = {}, {}
+    cheapest, names, reasons = {}, {}, {}
     for dish in dishes:
         if reason := blocked(user, dish):
             reasons.setdefault(dish["cuisine"], set()).add(reason.rule)
         else:
             cheapest[dish["cuisine"]] = min(dish["price"], cheapest.get(dish["cuisine"], dish["price"]))
-    safe = ", ".join(f"{cuisine} from ₹{price}" for cuisine, price in sorted(cheapest.items())) or "nothing"
+            names.setdefault(dish["cuisine"], set()).add(dish["name"].split(" (")[0])
+    safe = ", ".join(f"{cuisine} from ₹{price} ({', '.join(sorted(names[cuisine]))})" for cuisine, price in sorted(cheapest.items())) or "nothing"
     never = ", ".join(f"{cuisine} ({', '.join(sorted(rules))})" for cuisine, rules in sorted(reasons.items()) if cuisine not in cheapest)
     return f"{safe}. Open, but blocked by their diet or allergies: {never}" if never else safe
 
@@ -198,7 +207,7 @@ async def get_menu(user: dict, restaurant_id: str) -> Menu:
     dishes = []
     for row in rows:
         reason = blocked(user, row)
-        dishes.append(MenuDish(**_dish(user, row), allowed=reason is None, blocked_reason=reason and reason.message))
+        dishes.append(MenuDish(**_dish(user, row), allowed=reason is None, blocked_by=reason and reason.rule, blocked_reason=reason and reason.message))
     return Menu(restaurant=Restaurant(**_restaurant(user, rows[0])), dishes=dishes)
 
 
@@ -213,11 +222,12 @@ async def kinds_of_dishes(eater: dict) -> list[dict]:
 
 # ---- cart ----
 
-async def _lock_cart(conn, owner: dict, eater: dict) -> None:
+async def _lock_cart(conn, owner: dict, guest: dict | None = None) -> None:
     """Let one request at a time change or order this cart. The others wait until it has finished.
-    Without this, two clicks could order twice, or a friend's dish could vanish while the host orders."""
+    Without this, two clicks could order twice, or a friend's dish could vanish while the host orders.
+    guest is set when a friend is asking: they may only do so while the group order is open."""
     row = await (await conn.execute("select share_code from users where id = %s for update", (owner["id"],))).fetchone()
-    if eater["id"] != owner["id"] and not row["share_code"]:
+    if guest and not row["share_code"]:
         raise Refusal("GROUP_CLOSED", "This group order is closed. The host has already ordered or ended it.")
 
 
@@ -232,6 +242,29 @@ async def _cart_rows(conn, owner: dict) -> list[dict]:
     )).fetchall()
 
 
+def _guest(owner: dict, row: dict) -> dict:
+    """Who a line is for, if not for the owner of the cart or order."""
+    return {} if row["eater_id"] == owner["id"] else {"for_person": row["eater_name"], "guest_id": str(row["eater_id"])}
+
+
+def _refusal(owner: dict, eater: dict, dish: dict) -> Refusal | None:
+    """Why this dish cannot be ordered: the restaurant is closed, the eater must not have it, or it is in another city."""
+    if not dish["is_open"]:
+        return Refusal("RESTAURANT_CLOSED", f"{dish['restaurant_name']} is closed and cannot take orders.")
+    if reason := blocked(eater, dish):
+        return reason
+    if dish["city"] != owner["city"]:
+        return Refusal("OTHER_CITY", f"{dish['restaurant_name']} is in {dish['city']}, but this order goes to {owner['city']}. Look for something in {owner['city']}.")
+    return None
+
+
+def _unlabelled(rows: list[dict]) -> dict[str, list[str]]:
+    """For each person in the cart: a warning about the allergies that no restaurant labels, and those allergies."""
+    eaters = {row["eater_id"]: (row["eater_name"], unlabelled(row["eater_allergens"])) for row in rows}  # by id: two friends may share a name
+    return {f"Restaurants do not label {', '.join(missing).replace('_', ' ')}, so please check with the restaurant before {name} eats this.": missing
+            for name, missing in eaters.values() if missing}
+
+
 def _cart(owner: dict, rows: list[dict]) -> dict:
     if not rows:
         return {}
@@ -239,8 +272,7 @@ def _cart(owner: dict, rows: list[dict]) -> dict:
     warnings = []
     if first["city"] != owner["city"]:
         warnings.append(f"{first['restaurant_name']} is in {first['city']}, but the delivery address is in {owner['city']}.")
-    if missing := unlabelled(owner["allergens"]):
-        warnings.append(f"Restaurants do not label {', '.join(missing)}, so please check with the restaurant.")
+    warnings += _unlabelled(rows)
     if not first["is_open"]:
         warnings.append(f"{first['restaurant_name']} is closed and cannot take orders.")
     return {
@@ -249,7 +281,7 @@ def _cart(owner: dict, rows: list[dict]) -> dict:
         "items": [
             CartLine(dish_id=row["dish_id"], name=row["name"], veg_type=row["veg_type"], quantity=row["quantity"],
                      price=row["price"], line_total=row["price"] * row["quantity"],
-                     for_person=row["eater_name"] if row["eater_id"] != owner["id"] else None)
+                     **_guest(owner, row))
             for row in rows
         ],
         "total": sum(row["price"] * row["quantity"] for row in rows),
@@ -263,19 +295,17 @@ async def view_cart(user: dict) -> Cart:
         return Cart(**_cart(user, await _cart_rows(conn, user)))
 
 
-async def add_to_cart(user: dict, dish_id: str, quantity: int = 1, replace_cart: bool = False, eater: dict | None = None) -> Cart:
-    """eater is the group guest this dish is for; without one it is for the user."""
-    eater = eater or user
+async def add_to_cart(user: dict, dish_id: str, quantity: int = 1, replace_cart: bool = False, guest: dict | None = None) -> Cart:
+    """guest is the friend in a group order who adds this dish for themselves; without one it is for the user."""
+    eater = guest or user
     async with pool.connection() as conn:
-        await _lock_cart(conn, user, eater)
+        await _lock_cart(conn, user, guest)
         dish = await (await conn.execute(
             f"select {DISH_COLUMNS} from dishes d join restaurants r on r.id = d.restaurant_id where d.id = %s", (dish_id,)
         )).fetchone()
         if not dish:
             raise Refusal("DISH_NOT_FOUND", f"There is no dish with id {dish_id}.")
-        if not dish["is_open"]:
-            raise Refusal("RESTAURANT_CLOSED", f"{dish['restaurant_name']} is closed and cannot take orders.")
-        if reason := blocked(eater, dish):
+        if reason := _refusal(user, eater, dish):
             raise reason
         if replace_cart:
             await conn.execute("delete from cart_items where owner_id = %s", (user["id"],))
@@ -295,13 +325,14 @@ async def add_to_cart(user: dict, dish_id: str, quantity: int = 1, replace_cart:
         return Cart(**_cart(user, await _cart_rows(conn, user)))
 
 
-async def update_cart_item(user: dict, dish_id: str, quantity: int, eater: dict | None = None) -> Cart:
-    """Set an exact quantity. Zero removes the dish."""
-    eater = eater or user
+async def update_cart_item(user: dict, dish_id: str, quantity: int, guest_id: str | None = None, guest: dict | None = None) -> Cart:
+    """Set an exact quantity. Zero removes the dish. The user may also change what a friend added to their group order:
+    guest_id says whose line it is. guest is set when the friend is asking, and they can only change their own."""
     async with pool.connection() as conn:
-        await _lock_cart(conn, user, eater)
-        where = "where owner_id = %s and eater_id = %s and dish_id = %s"
-        key = (user["id"], eater["id"], dish_id)
+        await _lock_cart(conn, user, guest)
+        # A guest_id from someone else's group finds nothing, because the cart must be this user's.
+        where = "where owner_id = %s and eater_id::text = %s and dish_id = %s"
+        key = (user["id"], str(guest["id"]) if guest else guest_id or str(user["id"]), dish_id)
         if quantity == 0:
             changed = await conn.execute(f"delete from cart_items {where}", key)
         else:
@@ -313,20 +344,18 @@ async def update_cart_item(user: dict, dish_id: str, quantity: int, eater: dict 
 
 # ---- ordering ----
 
-def _check_cart(rows: list[dict]) -> None:
+def _check_cart(user: dict, rows: list[dict]) -> None:
     """Check everything again right before ordering: a profile or a restaurant may have changed."""
     if not rows:
         raise Refusal("CART_EMPTY", "The cart is empty. Add a dish first.")
-    if not rows[0]["is_open"]:
-        raise Refusal("RESTAURANT_CLOSED", f"{rows[0]['restaurant_name']} is closed and cannot take orders.")
     for row in rows:
-        if reason := blocked({"diet": row["diet"], "allergens": row["eater_allergens"]}, row):
+        if reason := _refusal(user, {"diet": row["diet"], "allergens": row["eater_allergens"]}, row):
             raise reason
 
 
 def _fingerprint(user: dict, rows: list[dict]) -> str:
-    """Changes if any dish, quantity, price, eater or the address changes."""
-    lines = sorted([str(row["eater_id"]), row["dish_id"], row["quantity"], row["price"]] for row in rows)
+    """Changes if any dish, quantity, price, eater, their allergies or the address changes."""
+    lines = sorted([str(row["eater_id"]), row["dish_id"], row["quantity"], row["price"], row["eater_allergens"]] for row in rows)
     return hashlib.sha256(json.dumps([user["address"], lines]).encode()).hexdigest()
 
 
@@ -352,7 +381,7 @@ async def remembered_limit(user: dict) -> int | None:
 async def preview_order(user: dict, max_total: int | None = None) -> Preview:
     async with pool.connection() as conn:
         rows = await _cart_rows(conn, user)
-        _check_cart(rows)
+        _check_cart(user, rows)
         cart = _cart(user, rows)
         # The lower limit wins, so an assistant can tighten the budget but never loosen it.
         budget = min([limit for limit in (max_total, user["budget"]) if limit], default=None)
@@ -361,6 +390,9 @@ async def preview_order(user: dict, max_total: int | None = None) -> Preview:
             reasons.append(f"The total is ₹{cart['total']:,}, which is above ₹{ASK_ABOVE:,}.")
         if budget and cart["total"] > budget:
             reasons.append(f"The total is ₹{cart['total']:,}, which is ₹{cart['total'] - budget:,} over the limit of ₹{budget:,}.")
+        # Nobody can check sesame or mushroom, so the user decides. Fish needs no question: it is in the name of the dish.
+        reasons += [warning for warning, missing in _unlabelled(rows).items() if missing != ["fish"]]
+        cart["warnings"] = [warning for warning in cart["warnings"] if warning not in reasons]  # not twice
         saved = await (await conn.execute(
             """insert into confirmations (id, user_id, cart_hash, total, ask_reasons, expires_at)
                values (%s, %s, %s, %s, %s, now() + make_interval(mins => %s)) returning id, expires_at""",
@@ -371,7 +403,7 @@ async def preview_order(user: dict, max_total: int | None = None) -> Preview:
 
 async def place_order(user: dict, confirmation_id: str, acknowledged_total: int | None = None) -> Order:
     async with pool.connection() as conn:
-        await _lock_cart(conn, user, user)
+        await _lock_cart(conn, user)
         confirmation = await (await conn.execute(
             "select *, expires_at < now() as expired from confirmations where id = %s and user_id = %s",
             (confirmation_id, user["id"]),
@@ -383,7 +415,7 @@ async def place_order(user: dict, confirmation_id: str, acknowledged_total: int 
         if confirmation["expired"]:
             raise Refusal("CONFIRMATION_EXPIRED", "This confirmation id has expired. Call preview_order again.")
         rows = await _cart_rows(conn, user)
-        _check_cart(rows)
+        _check_cart(user, rows)
         if _fingerprint(user, rows) != confirmation["cart_hash"]:
             raise Refusal("CART_CHANGED", "The cart or address changed after the preview. Call preview_order again.")
 
@@ -404,37 +436,50 @@ async def place_order(user: dict, confirmation_id: str, acknowledged_total: int 
                     (order_id, row["eater_id"], row["dish_id"], row["name"], row["price"], row["quantity"]),
                 )
             await conn.execute("update confirmations set order_id = %s where id = %s", (order_id, confirmation_id))
+            # An older preview of the same dishes must not order them a second time.
+            await conn.execute("update confirmations set expires_at = now() where user_id = %s and order_id is null", (user["id"],))
             await conn.execute("delete from cart_items where owner_id = %s", (user["id"],))
             await conn.execute("update users set share_code = null where id = %s", (user["id"],))  # closes a group order
     if not order_id:
         raise Refusal(
             "ASK_USER",
-            f"Not ordered yet. {' '.join(confirmation['ask_reasons'])} Ask the user what to do: place it anyway, make it "
-            f"cheaper, or cancel. Only if they choose to place it, call place_order again with acknowledged_total={confirmation['total']}.",
+            f"Not ordered yet. {' '.join(confirmation['ask_reasons'])} Ask the user what to do: place it anyway, change it "
+            f"or make it cheaper, or cancel. Only if they choose to place it, call place_order again with acknowledged_total={confirmation['total']}.",
         )
     return await track_order(user, order_id)
 
 
-async def track_order(user: dict, order_id: str | None = None) -> Order:
-    """The given order, or the latest one."""
+async def list_orders(user: dict, order_id: str | None = None, limit: int = 20) -> list[Order]:
+    """This user's orders, the newest first."""
     async with pool.connection() as conn:
-        order = await (await conn.execute(
+        orders = await (await conn.execute(
             """select o.*, r.name as restaurant from orders o join restaurants r on r.id = o.restaurant_id
-               where o.user_id = %s and (%s::text is null or o.id = %s) order by o.placed_at desc limit 1""",
-            (user["id"], order_id, order_id),
-        )).fetchone()
-        if not order:
-            raise Refusal("ORDER_NOT_FOUND", "No such order for this user.")
+               where o.user_id = %s and (%s::text is null or o.id = %s) order by o.placed_at desc limit %s""",
+            (user["id"], order_id, order_id, limit),
+        )).fetchall()
         items = await (await conn.execute(
             """select i.*, d.veg_type, u.name as eater_name from order_items i
-               join dishes d on d.id = i.dish_id join users u on u.id = i.eater_id where i.order_id = %s""", (order["id"],)
+               join dishes d on d.id = i.dish_id join users u on u.id = i.eater_id where i.order_id = any(%s)""",
+            ([order["id"] for order in orders],),
         )).fetchall()
+    return [_order(user, order, [item for item in items if item["order_id"] == order["id"]]) for order in orders]
+
+
+async def track_order(user: dict, order_id: str | None = None) -> Order:
+    """The given order, or the latest one."""
+    orders = await list_orders(user, order_id, limit=1)
+    if not orders:
+        raise Refusal("ORDER_NOT_FOUND", "No such order for this user.")
+    return orders[0]
+
+
+def _order(user: dict, order: dict, items: list[dict]) -> Order:
     status = status_at(order, datetime.now(timezone.utc))
     return Order(
         order_id=order["id"], status=status, can_cancel=status in CAN_CANCEL, placed_at=order["placed_at"],
         deliver_to=order["address"], restaurant_id=order["restaurant_id"], restaurant=order["restaurant"],
         items=[CartLine(**item, line_total=item["price"] * item["quantity"],
-                        for_person=item["eater_name"] if item["eater_id"] != user["id"] else None) for item in items],
+                        **_guest(user, item)) for item in items],
         total=order["total"], eta_minutes=order["eta_minutes"],
     )
 
@@ -453,20 +498,35 @@ async def cancel_order(user: dict, order_id: str) -> Order:
 # ---- memory ----
 
 async def get_usual(user: dict, restaurant: str | None = None) -> Usual:
-    """What this user orders most, optionally from one restaurant."""
+    """What this user orders most and can have today, optionally from one restaurant."""
     async with pool.connection() as conn:
         rows = await (await conn.execute(
-            """select d.id as dish_id, d.name, d.price, r.name as restaurant, count(*) as times_ordered,
+            f"""select {DISH_COLUMNS}, r.name as restaurant, count(*) as times_ordered,
                       mode() within group (order by i.quantity) as usual_quantity
                from orders o join order_items i on i.order_id = o.id join dishes d on d.id = i.dish_id
                join restaurants r on r.id = d.restaurant_id
                where o.user_id = %(user)s and i.eater_id = %(user)s and o.cancelled_at is null
                  and (%(restaurant)s::text is null or r.name ilike '%%' || %(restaurant)s || '%%')
-               group by d.id, r.id order by times_ordered desc, max(o.placed_at) desc limit 3""",
+               group by d.id, r.id order by times_ordered desc, max(o.placed_at) desc""",
             {"user": user["id"], "restaurant": restaurant},
         )).fetchall()
-    note = "Most ordered first." if rows else "No past orders found, so there is no usual yet. Ask what they would like."
-    return Usual(note=note, dishes=[UsualDish(**row) for row in rows])
+    possible = [row for row in rows if not _refusal(user, user, row)]
+    if possible:
+        note = "Most ordered first."
+    elif rows:
+        note = f"Their usual, {rows[0]['name']}, is not possible today: {_refusal(user, user, rows[0]).message} Say so, and offer something close."
+    else:
+        note = "No past orders found, so there is no usual yet. Ask what they would like."
+    return Usual(note=note, dishes=[UsualDish(**row) for row in possible[:3]])
+
+
+async def set_diet(user: dict, diet: str) -> SavedDiet:
+    """Can only make the diet stricter, like add_allergy. Otherwise an assistant could talk its way out of it."""
+    if diet != user["diet"] and diet not in STRICTER[user["diet"]]:
+        raise Refusal("DIET_ONLY_STRICTER", f"The diet is {user['diet']}, and from here it can only become stricter. The user can change it on the Profile page.")
+    async with pool.connection() as conn:
+        await conn.execute("update users set diet = %s where id = %s", (diet, user["id"]))
+    return SavedDiet(diet=diet, note="Saved. From now on code checks every dish for it.")
 
 
 async def add_allergy(user: dict, allergens: list[str]) -> AllergyList:

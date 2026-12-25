@@ -3,13 +3,14 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import psycopg
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import api, db, demo
-from .guard import Refusal
+from .guard import BAD_INPUT, Refusal
 from .mcp_server import mcp, mcp_app
 
 STATIC = Path(__file__).parent / "static"
@@ -61,8 +62,14 @@ app.mount("/static", Files(directory=STATIC), name="static")
 
 @app.exception_handler(Refusal)
 async def refused(request: Request, refusal: Refusal) -> JSONResponse:
-    status = 404 if refusal.code.endswith("NOT_FOUND") else 401 if refusal.code == "WRONG_LOGIN" else 409
+    status = 404 if refusal.code.endswith("NOT_FOUND") else {"WRONG_LOGIN": 401, "TOO_MANY_TRIES": 429, "BAD_INPUT": 422}.get(refusal.code, 409)
     return JSONResponse({"code": refusal.code, "message": refusal.message}, status)
+
+
+@app.exception_handler(psycopg.DataError)
+async def cannot_be_stored(request: Request, error: psycopg.DataError) -> JSONResponse:
+    """A number that is too large for the database, or a character that it cannot store."""
+    return await refused(request, BAD_INPUT)
 
 
 @app.get("/")

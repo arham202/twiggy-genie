@@ -1,5 +1,6 @@
 """Genie's loop, with a scripted stand-in for the AI model, so these tests cost no quota."""
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -11,7 +12,8 @@ from mcp.client.streamable_http import streamable_http_client
 from openai import APITimeoutError, InternalServerError, RateLimitError
 from openai.types.chat import ChatCompletionChunk
 
-from app import genie
+from app import api, auth, genie
+from app.db import pool
 from app.guard import Refusal
 from app.main import app
 
@@ -139,6 +141,33 @@ async def test_a_question_beside_the_preview_comes_first(talk):
     assert "place_order" not in script.offered[0]
 
 
+@pytest.mark.parametrize("asked, answer, orders", [
+    ("I added a dosa. Kuch aur chahiye?", "haan", False),        # yes, I want something else
+    ("I added a dosa. Would you like a drink?", "yes", False),
+    ("I added a dosa. Would you like a drink?", "Yes, place the order", True),  # the button on the preview
+    ("I added a dosa. Shall I place this order?", "yes", True),
+])
+async def test_what_the_yes_belongs_to(talk, asked, answer, orders):
+    """Found in a test: next to a preview Genie asked "Kuch aur chahiye?", the user said "haan", and that placed the order."""
+    class Talking(Script):
+        async def __call__(self, messages, tools):
+            async for kind, value in super().__call__(messages, tools):
+                yield kind, value | {"content": asked} if kind == "message" else value
+
+    await talk("a masala dosa please", Talking([ADD, PREVIEW]))
+    script = Script("Anything you like.")
+    await talk(answer, script)
+    assert ("place_order" in script.offered[0]) == orders
+
+
+async def test_a_question_never_stands_beside_the_preview(web, talk):
+    """The page itself asks for the yes there, so another question would make "yes" mean two things."""
+    events = await talk("a dosa", Script([ADD, ("preview_order", {"message": "Crisp and close by. Anything else?"})]))
+    reloaded = (await web.get("/api/chat", headers=talk.session)).json()
+    for shown in (events, reloaded):
+        assert [event["text"] for event in shown if event["type"] == "text"] == ["Crisp and close by."]
+
+
 async def test_a_yes_still_counts_after_the_ai_was_busy(talk):
     await talk("a masala dosa please", Script([ADD, PREVIEW]))
     await talk("yes", Script(Refusal("GENIE_BUSY", "Busy.")))
@@ -165,6 +194,15 @@ async def test_the_model_cannot_raise_the_users_limit(talk):
     assert results(await talk("yes", Script(PLACE, "It is over your limit.")), "place_order")[0]["status"] == "refused"
 
 
+@pytest.mark.parametrize("answer, asks_again", [("actually 600 is fine", True), ("ok, my limit is 700", False), ("forget the limit", False)])
+async def test_the_user_can_raise_their_own_limit(talk, answer, asks_again):
+    """Two dosas cost ₹686. Before, the first limit stayed for the rest of the chat, and the server remembered the search as well."""
+    cheap = ("search_restaurants", {"query": "dosa", "max_price": 200})
+    await talk("a dosa under 350", Script([cheap, ("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
+    events = await talk(answer, Script(("preview_order", {"max_total": 350})))
+    assert bool(results(events, "preview_order")[0]["result"]["ask_reasons"]) == asks_again
+
+
 async def test_a_failed_reply_is_explained_and_nothing_is_forgotten(talk):
     events = await talk("a masala dosa please", Script(ADD, Refusal("GENIE_BUSY", "The free AI quota is used up.")))
     assert events[-1] == {"type": "error", "message": "The free AI quota is used up."}
@@ -181,6 +219,26 @@ async def test_a_reloaded_page_shows_the_same_chat(web, talk):
     seen = [{k: v for k, v in e.items() if k != "ms"} for e in live if e["type"] != "done" and e.get("status") != "running"]
     reloaded = (await web.get("/api/chat", headers=talk.session)).json()
     assert reloaded == seen
+
+
+async def test_a_reload_shows_more_than_the_ai_remembers(web, talk):
+    for n in range(genie.REMEMBER_TURNS + 2):
+        script = Script("Hm.")
+        await talk(f"message {n}", script)
+    assert script.seen.count("user") == genie.REMEMBER_TURNS
+    assert (await web.get("/api/chat", headers=talk.session)).json()[0]["text"] == "message 0"
+
+
+async def test_a_reply_is_finished_even_if_the_visitor_leaves(web, talk, monkeypatch):
+    """Found by reloading the page in the middle of a reply: the dish was in the cart, but the chat knew nothing about it."""
+    await talk("hello", Script("Hi!"))
+    monkeypatch.setattr(genie, "ask_model", Script([ADD, ("preview_order", {"message": "Crisp."})]))
+    async with pool.connection() as conn:
+        user = await auth.user_for_token(conn, talk.session["Authorization"].removeprefix("Bearer "))
+    request = SimpleNamespace(headers={"authorization": talk.session["Authorization"]}, cookies={})
+    await api.chat(api.ChatMessage(message="a masala dosa please"), request, user)  # nobody ever reads this stream
+    await asyncio.gather(*api.replying)
+    assert (await web.get("/api/chat", headers=talk.session)).json()[-1]["name"] == "preview_order"
 
 
 @pytest.mark.parametrize("name", ["ask_user", "ask_options"])  # Gemini once made up the second name
@@ -266,7 +324,7 @@ async def test_genie_knows_which_cuisines_it_can_offer(talk):
     script = Script("Hi!")
     await talk("is anything good near me?", script)
     line = next(line for line in script.prompt.splitlines() if line.startswith("Open now and safe for them"))
-    assert "South Indian from ₹" in line and "Biryani" not in line  # Bengaluru has no biryani place
+    assert "South Indian from ₹" in line and "Masala Dosa" in line and "Biryani" not in line  # Bengaluru has no biryani place
 
 
 @pytest.mark.parametrize("text, vague", [
@@ -371,6 +429,39 @@ async def test_waits_only_if_a_model_is_free_soon(ai):
     assert ai.asked[3:] == ["second"] and ai.now == 1042  # told at once, and nobody is asked for nothing
 
 
+async def test_the_next_model_takes_over_after_an_empty_or_broken_reply(ai):
+    """Free models sometimes send nothing, or stop in the middle. Both left the user without any answer."""
+    async def cut_off(self):
+        if self.asked[-1] == "first":
+            yield chunk(("a", "add_to_cart", '{"dish'))
+            raise httpx2.ReadError("connection lost")
+        yield chunk(content="Hi!")
+
+    async def empty(self):
+        if self.asked[-1] == "second":
+            yield chunk(content="Hi!")
+
+    for stream in (cut_off, empty):
+        ai.stream, ai.asked = stream, []
+        genie.free_at.clear()
+        assert dict(await ask())["message"] == {"role": "assistant", "content": "Hi!"} and ai.asked == ["first", "second"]
+
+
+def test_gemini_goes_on_with_a_chat_that_another_model_began():
+    """Found in the log of an eval: after a reply from Groq, Gemini refused the whole chat with "missing a thought_signature"."""
+    ours, theirs = {"id": "a", "extra_content": {"google": {"thought_signature": "real"}}}, {"id": "b"}
+    assert genie._signed({"role": "assistant", "tool_calls": [ours, theirs]})["tool_calls"] == [ours, theirs]
+    first, second = genie._signed({"role": "assistant", "tool_calls": [theirs, theirs]})["tool_calls"]
+    assert first["extra_content"]["google"]["thought_signature"] and second == theirs
+    assert genie._signed({"role": "user", "content": "hi"}) == {"role": "user", "content": "hi"}
+
+
+async def test_broken_arguments_do_not_end_the_reply(ai):
+    ai.reply = [chunk(("a", "add_to_cart", '{"dish_id": "D00')), chunk(("b", "view_cart", ""))]
+    calls = dict(await ask())["message"]["tool_calls"]
+    assert [call["function"]["arguments"] for call in calls] == ["{}", "{}"]
+
+
 async def test_without_a_key_genie_says_what_is_missing(ai, monkeypatch):
     monkeypatch.setattr(genie, "MODELS", [("url", "NOT_SET", "skipped", 0, 0, {})])
     with pytest.raises(Refusal, match="GEMINI_API_KEY"):
@@ -382,7 +473,10 @@ async def test_without_a_key_genie_says_what_is_missing(ai, monkeypatch):
     ("my budget is 400", 400), ("300 ke andar kuch spicy", 300), ("500 rupaye se kam", 500), ("300 के अंदर", 300),
     ("no more than 300", 300), ("at most ₹300", 300), ("300 max", 300), ("300 or less please", 300), ("more than 300", None),
     ("in under 30 minutes", None), ("within 45 min", None), ("food for up to 10 people", None), ("a salad under 500 calories", None),
-    ("order from Spice House 7", None),
+    ("order from Spice House 7", None), ("under 2k", 2000), ("max 1.5k please", 1500), ("under 120 minutes", None),
+    ("actually 600 is fine", 600), ("increase my limit to 600", 600), ("600 bhi chalega", 600), ("I can spend 800", 800),
+    ("not under 300 any more, up to 500", 500), ("under 300 each", None), ("under ₹250 per person", None),
+    ("no limit", genie.NO_LIMIT), ("forget the budget", genie.NO_LIMIT), ("money is no issue", genie.NO_LIMIT), ("no more than 300", 300),
 ])
 def test_stated_limit(text, limit):
     assert genie.stated_limit([{"role": "user", "content": text}]) == limit
@@ -402,13 +496,14 @@ def test_an_old_limit_ends_with_its_order():
 
 
 @pytest.mark.parametrize("text", ["yes", "Yes, place the order", "ok", "go ahead", "haan", "han kar do", "theek hai", "Place it anyway", "हाँ", "looks good, order it",
-                                  "Place it anyway (₹2,280)", "phir bhi order kar do", "Yes, that's fine", "हाँ, ऑर्डर कर दो"])
+                                  "Place it anyway (₹2,280)", "phir bhi order kar do", "yes, go ahead and place the order", "yes I confirm", "yes, place it for me",
+                                  "yeah let's do it", "yes 👍", "👍", "ok go", "yes please, looks great", "of course", "haan bhai, order kar do 🙏", "ha", "Yes, that's fine", "हाँ, ऑर्डर कर दो"])
 def test_yes(text):
     assert genie.is_yes(text)
 
 
 @pytest.mark.parametrize("text", ["no", "nahi", "yes but not that", "wait", "don't place it", "cancel", "make it two", "mat karo", "spicy dosa", "नहीं",
-                                  "yes but make it two", "yes, pick another paneer dish", "yes 2", "do kar do", "sasta kar do", "ok, what else is there?",
+                                  "yes but make it two", "yes, pick another paneer dish", "ha ha", "ha ha ok", "haha", "yes 👎", "can we order?", "yes and a coke", "let me think", "yes 2", "do kar do", "sasta kar do", "ok, what else is there?",
                                   "any other place?", "is it ok?", "theek hai, kuch aur dikhao", "सस्ता कर दो", "my order", ""])
 def test_not_yes(text):
     assert not genie.is_yes(text)

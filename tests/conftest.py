@@ -2,13 +2,14 @@
 
 import atexit
 import os
+import secrets
 
 import psycopg
 import pytest
 
 # The app reads DATABASE_URL when it is imported, so point it at a fresh, temporary database first.
 MAIN_DB = os.environ["DATABASE_URL"]
-TEST_DB = f"twiggy_test_{os.getpid()}"
+TEST_DB = f"twiggy_test_{secrets.token_hex(4)}"
 os.environ["DATABASE_URL"] = f"{MAIN_DB.rsplit('/', 1)[0]}/{TEST_DB}"
 
 

@@ -1,9 +1,10 @@
 """The shape of everything the API and the MCP tools accept and return."""
 
+import re
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 City = Literal["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
@@ -12,17 +13,27 @@ Cuisine = Literal[
 ]
 
 
+Allergens = Annotated[list[Annotated[str, Field(max_length=60)]], Field(max_length=30)]
+
+
 # ---- people ----
 
 class Profile(BaseModel):
-    name: str = Field("Guest", min_length=1, max_length=40)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] = "Guest"
     diet: Diet = "nonveg"
-    allergens: list[str] = []
+    allergens: Allergens = []
     city: City = "Bengaluru"
-    address: str = Field("", max_length=200)
-    lat: float | None = None
-    lng: float | None = None
-    budget: int | None = Field(None, gt=0)
+    address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+    budget: int | None = Field(None, gt=0, le=1_000_000)
+
+    @field_validator("diet", "city", mode="before")
+    @classmethod
+    def understand_spelling(cls, value):
+        """ "Vegetarian", "non-veg" and "bangalore" are clear enough. A test script should not fail over a capital letter."""
+        word = re.sub(r"[\s-]", "", str(value).lower()).replace("vegetarian", "veg")
+        return {"bangalore": "Bengaluru"}.get(word) or (word if word in get_args(Diet) else word.title())
 
 
 class Login(BaseModel):
@@ -50,6 +61,7 @@ class Dish(BaseModel):
 
 class MenuDish(Dish):
     allowed: bool = Field(description="False if this user must not get this dish")
+    blocked_by: str | None = Field(None, description="The allergen or diet that blocks it")
     blocked_reason: str | None = None
 
 
@@ -92,6 +104,7 @@ class CartLine(BaseModel):
     price: int
     line_total: int
     for_person: str | None = Field(None, description="Only in group orders: the guest who will eat this")
+    guest_id: str | None = Field(None, description="Only in group orders: that guest's id, for update_cart_item")
 
 
 class Cart(BaseModel):
@@ -130,6 +143,11 @@ class UsualDish(BaseModel):
 class Usual(BaseModel):
     note: str
     dishes: list[UsualDish]
+
+
+class SavedDiet(BaseModel):
+    diet: Diet
+    note: str
 
 
 class AllergyList(BaseModel):

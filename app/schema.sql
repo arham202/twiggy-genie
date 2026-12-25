@@ -51,6 +51,14 @@ create table if not exists tokens (
     expires_at timestamptz not null
 );
 
+-- Wrong passwords, so that nobody can guess one by trying for hours.
+create table if not exists failed_logins (
+    email     text not null,
+    ip        text not null,
+    failed_at timestamptz not null default now()
+);
+create index if not exists failed_logins_by_email on failed_logins (email, ip, failed_at);
+
 -- Each user has one cart. eater_id is who will eat the dish: the owner, or a group guest.
 create table if not exists cart_items (
     owner_id uuid not null references users on delete cascade,

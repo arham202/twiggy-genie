@@ -4,10 +4,12 @@ import asyncio
 import json
 from pathlib import Path
 
+import httpx2
 import pytest
 
 from app import commerce
 from app.db import pool
+from app.main import app
 
 pytestmark = pytest.mark.anyio
 
@@ -63,9 +65,44 @@ async def test_small_differences_between_clients_do_not_matter(web, shopper):
 
 async def test_text_and_structured_results_are_the_same(shopper):
     user = await shopper()
-    result = await user.use(lambda client: client.call_tool("get_menu", {"restaurant_id": "R001", "unknown_extra": 1}))
+    result = await user.use(lambda client: client.call_tool("get_menu", {"restaurant_id": "R001"}))
     assert json.loads(result.content[0].text) == result.structured_content
     assert len(result.structured_content["dishes"]) == 25
+
+
+async def test_the_menu_names_the_rule_that_blocks_a_dish(shopper):
+    """The page used to read it from the sentence, which broke for onion."""
+    menu = await (await shopper(diet="veg", allergens=["onion"])).call("get_menu", restaurant_id="R001")
+    assert {dish["blocked_by"] for dish in menu["dishes"]} == {None, "onion"}
+    assert all(dish["allowed"] == (dish["blocked_by"] is None) for dish in menu["dishes"])
+
+
+async def test_wrong_argument_names_are_understood_or_refused(shopper):
+    """Found by a tester: "qty": 3 was ignored without a word, and one dish was added."""
+    user = await shopper()
+    assert (await user.call("add_to_cart", dish_id="D0001", qty=3))["items"][0]["quantity"] == 3
+    result = await user.call("search_restaurants", veg=True, max_eta=40, price=300)
+    dishes = [d for r in result["restaurants"] for d in r["matching_dishes"]]
+    assert dishes and all(d["veg_type"] == "veg" and d["eta_minutes"] <= 40 and d["price"] <= 300 for d in dishes)
+    assert "takes dish_id, quantity, replace_cart" in await user.refused("UNKNOWN_ARGUMENT", "add_to_cart", dish_id="D0001", how_many=2)
+    await user.refused("UNKNOWN_ARGUMENT", "add_to_cart", dish_id="D0001", quantity=2, qty=3)  # which of the two?
+    # Harmless extras are left out. The cart is always that of the token, whatever user_id says.
+    assert (await user.call("view_cart", user_id="someone else"))["items"][0]["quantity"] == 3
+    assert (await user.call("search_restaurants", query="dosa", city="Bengaluru", limit=5))["exact_match"]
+    assert (await user.call("add_to_cart", dishId="D0001", restaurantId="R001"))["items"][0]["quantity"] == 4
+
+
+async def test_no_sign_in_service_is_promised(web):
+    """The metadata named one that does not exist, so an assistant that tried to sign in there would have failed."""
+    response = await web.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert response.status_code == 401 and "Bearer" in response.headers["www-authenticate"] and "resource_metadata" not in response.headers["www-authenticate"]
+    assert (await web.get("/.well-known/oauth-protected-resource/mcp")).status_code == 404
+
+
+async def test_impossible_input_is_refused_and_not_a_crash(shopper):
+    user = await shopper()
+    await user.refused("BAD_INPUT", "search_restaurants", max_price=10**12)
+    await user.refused("BAD_INPUT", "add_to_cart", dish_id="D\0001")
 
 
 # ---- allergy and diet traps ----
@@ -112,6 +149,42 @@ async def test_allergy_mentioned_after_the_preview_still_counts(shopper):
     await user.refused("ALLERGEN_BLOCKED", "place_order", confirmation_id=preview["confirmation_id"])
 
 
+@pytest.mark.parametrize("allergy", ["peanut butter", "Peanut allergy", "nuts and soy"])
+async def test_an_allergy_in_other_words_still_counts(shopper, allergy):
+    user = await shopper(allergens=[allergy])
+    dish = next(d for d in DISHES if "peanut" in d["allergens"] and OPEN.get(d["restaurant_id"], {}).get("city") == "Bengaluru")
+    await user.refused("ALLERGEN_BLOCKED", "add_to_cart", dish_id=dish["id"])
+
+
+async def test_an_allergy_that_nobody_labels_is_a_question_for_the_user(shopper):
+    user = await shopper()
+    await user.call("add_to_cart", dish_id="D0001")
+    before = await user.call("preview_order")
+    await user.call("add_allergy", allergens=["sesame"])
+    await user.refused("CART_CHANGED", "place_order", confirmation_id=before["confirmation_id"])  # agreed before anyone knew about it
+    preview = await user.call("preview_order")
+    assert "do not label sesame" in preview["ask_reasons"][0] and preview["warnings"] == []
+    await user.refused("ASK_USER", "place_order", confirmation_id=preview["confirmation_id"])
+    assert await user.call("place_order", confirmation_id=preview["confirmation_id"], acknowledged_total=343)
+
+    user = await shopper(allergens=["fish"])  # the names of the dishes tell enough
+    await user.refused("ALLERGEN_BLOCKED", "add_to_cart", dish_id=next(d["id"] for d in DISHES if d["name"] == "Fish Fry" and d["restaurant_id"] in OPEN))
+    await user.call("add_to_cart", dish_id="D0001")
+    preview = await user.call("preview_order")
+    assert preview["ask_reasons"] == [] and "do not label fish" in preview["warnings"][0]
+
+
+async def test_a_diet_said_in_the_chat_can_only_become_stricter(shopper):
+    user = await shopper(diet="eggetarian")
+    await user.call("add_to_cart", dish_id=find(veg_type="egg")["id"])
+    preview = await user.call("preview_order")
+    assert (await user.call("set_diet", diet="veg"))["diet"] == "veg"
+    await user.refused("DIET_BLOCKED", "place_order", confirmation_id=preview["confirmation_id"])
+    assert (await user.call("set_diet", diet="veg"))["diet"] == "veg"
+    for looser in ("eggetarian", "nonveg"):
+        assert "Profile page" in await user.refused("DIET_ONLY_STRICTER", "set_diet", diet=looser)
+
+
 # ---- the confirmation id ----
 
 async def test_no_order_without_a_real_confirmation(shopper):
@@ -135,6 +208,15 @@ async def test_confirmation_works_once_and_only_for_the_same_cart(shopper):
     await user.call("place_order", confirmation_id=new)
     await user.call("add_to_cart", dish_id="D0001", quantity=2)
     await user.refused("CONFIRMATION_USED", "place_order", confirmation_id=new)
+
+
+async def test_an_older_preview_cannot_order_the_same_food_again(shopper):
+    user = await shopper()
+    await user.call("add_to_cart", dish_id="D0001")
+    first, second = [(await user.call("preview_order"))["confirmation_id"] for _ in range(2)]
+    await user.call("place_order", confirmation_id=first)
+    await user.call("add_to_cart", dish_id="D0001")
+    await user.refused("CONFIRMATION_EXPIRED", "place_order", confirmation_id=second)
 
 
 async def test_a_new_address_needs_a_new_preview(web, shopper):
@@ -207,6 +289,17 @@ async def test_closed_restaurant_takes_no_orders(shopper):
     await user.refused("RESTAURANT_CLOSED", "add_to_cart", dish_id=dish["id"])
     result = await user.call("search_restaurants", query=next(r["name"] for r in RESTAURANTS if r["id"] == "R013"))
     assert result["restaurants"] == [] and "it is closed now" in result["note"]
+
+
+async def test_no_food_from_another_city(web, shopper):
+    """A tester ordered from Mumbai to Bengaluru. Delivery: 2,695 minutes."""
+    user = await shopper()
+    await user.refused("OTHER_CITY", "add_to_cart", dish_id=find(city="Mumbai", allergens=[])["id"])
+    await user.call("add_to_cart", dish_id="D0001")
+    preview = await user.call("preview_order")
+    await web.put("/api/me", json={"city": "Mumbai"}, headers={"Authorization": f"Bearer {user.token}"})  # moved after the preview
+    await user.refused("OTHER_CITY", "place_order", confirmation_id=preview["confirmation_id"])
+    await user.refused("OTHER_CITY", "preview_order")
 
 
 async def test_one_restaurant_per_cart(shopper):
@@ -296,6 +389,16 @@ async def test_search_understands_how_assistants_write(shopper):
     assert result["restaurants"] == [] and "nothing that matches 'dosa' within these filters" in result["note"]
 
 
+@pytest.mark.parametrize("query, plain", [
+    ("chicken biryani for two", "chicken biryani"), ("2 chicken biryani", "chicken biryani"), ("mutton biryani chahiye", "mutton biryani"),
+    ("egg biryani I want", "egg biryani"), ("ek veg biryani bhejo", "veg biryani"), ("kuch teekha", "spicy"), ("anda biryani", "egg biryani"),
+])
+async def test_search_ignores_words_around_the_food(shopper, query, plain):
+    user = await shopper(city="Hyderabad")
+    asked, expected = [await user.call("search_restaurants", query=text) for text in (query, plain)]
+    assert asked["exact_match"] and asked["restaurants"] == expected["restaurants"] != []
+
+
 async def test_search_understands_tastes_in_the_query(shopper):
     """An assistant searched for "spicy", was told that there is nothing like it, and believed it."""
     user = await shopper(diet="nonveg", allergens=[], city="Bengaluru")
@@ -373,3 +476,15 @@ async def test_usual_comes_from_past_orders(shopper):
     usual = (await user.call("get_usual", restaurant="chaat hub"))["dishes"]
     assert [(d["dish_id"], d["times_ordered"], d["usual_quantity"]) for d in usual] == [("D0001", 2, 2), ("D0002", 1, 1)]
     assert (await user.call("get_usual", restaurant="somewhere else"))["dishes"] == []
+    await user.call("set_diet", diet="jain")
+    usual = await user.call("get_usual")
+    assert "D0001" not in [d["dish_id"] for d in usual["dishes"]]
+
+
+async def test_the_usual_from_another_city_is_not_offered(web):
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://test") as visitor:
+        await visitor.post("/api/demo")
+        assert (await visitor.get("/api/usual")).json()["dishes"]
+        await visitor.put("/api/me", json={"city": "Mumbai"})
+        usual = (await visitor.get("/api/usual")).json()
+    assert usual["dishes"] == [] and "is in Bengaluru" in usual["note"]

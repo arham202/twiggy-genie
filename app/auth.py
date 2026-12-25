@@ -4,6 +4,7 @@ A token is a long random string. We store only its SHA-256 hash, so a leaked dat
 nobody a working login. Browser sessions and MCP bearer tokens are the same thing.
 """
 
+import asyncio
 import hashlib
 import hmac
 import secrets
@@ -11,6 +12,9 @@ import secrets
 from .delivery import CITIES
 from .guard import Refusal, normalise_allergens
 from .models import Login, Profile, SignUp
+
+
+FAILED_LOGINS = 10  # in 15 minutes, from one address on the internet
 
 
 def hash_password(password: str, salt: bytes | None = None) -> str:
@@ -70,7 +74,7 @@ def _profile_columns(profile: Profile) -> dict:
 async def create_user(conn, profile: Profile, email: str | None = None, password: str | None = None, guest_of=None) -> dict:
     values = _profile_columns(profile) | {
         "email": email and email.lower(),
-        "password_hash": password and hash_password(password),
+        "password_hash": password and await asyncio.to_thread(hash_password, password),  # slow on purpose, so not on the main thread
         "guest_of": guest_of,
     }
     query = f"insert into users ({', '.join(values)}) values ({', '.join(['%s'] * len(values))}) on conflict (email) do nothing returning *"
@@ -84,13 +88,21 @@ async def sign_up(conn, form: SignUp) -> dict:
     return await create_user(conn, form, form.email, form.password)
 
 
-async def log_in(conn, form: Login) -> dict:
+async def log_in(conn, form: Login, ip: str) -> dict | None:
+    """The user, or None if the email or password is wrong. The limit counts per address too: with the email alone, a
+    stranger could lock someone out."""
+    who = (form.email.lower(), ip)
+    failed = await (await conn.execute(
+        "select count(*) as n from failed_logins where email = %s and ip = %s and failed_at > now() - interval '15 minutes'", who)).fetchone()
+    if failed["n"] >= FAILED_LOGINS:
+        raise Refusal("TOO_MANY_TRIES", "Too many wrong passwords. Please wait 15 minutes and try again.")
     user = await (await conn.execute("select * from users where email = %s", (form.email.lower(),))).fetchone()
     # Hash something even when the email is unknown, so timing does not reveal who has an account.
-    stored = user["password_hash"] if user else hash_password("nobody")
-    if not password_matches(form.password, stored) or not user:
-        raise Refusal("WRONG_LOGIN", "Wrong email or password.")
-    return user
+    stored = user["password_hash"] if user else await asyncio.to_thread(hash_password, "nobody")
+    if await asyncio.to_thread(password_matches, form.password, stored) and user:
+        return user
+    await conn.execute("insert into failed_logins (email, ip) values (%s, %s)", who)
+    return None
 
 
 async def update_profile(conn, user: dict, profile: Profile) -> dict:

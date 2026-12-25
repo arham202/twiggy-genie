@@ -4,6 +4,8 @@ Every path to an order (REST, MCP, Genie, group guests) calls blocked(), so an A
 cannot talk its way around it.
 """
 
+import re
+
 
 class Refusal(Exception):
     """A rule said no. The code is for programs, the message is for people and AI models.
@@ -16,29 +18,36 @@ class Refusal(Exception):
         self.rule = rule
 
 
+BAD_INPUT = Refusal("BAD_INPUT", "This number is too large, or the text has a character that cannot be stored.")
+
 # The only allergens the dataset has labels for.
 LABELLED = {"dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"}
 
 # "No onion, no garlic" is common in India. Only Jain-friendly dishes are known to be cooked without them.
 NOT_IN_JAIN_FOOD = {"onion", "garlic"}
 
-# What people call them. Keys are singular, because normalise_allergens() drops a final "s".
+# What people call them, in English and Hindi, always in the singular. "nut" and "seafood" stand in two rows, so they mean both.
 SYNONYMS = {
-    "milk": ["dairy"],
-    "lactose": ["dairy"],
-    "wheat": ["gluten"],
-    "soya": ["soy"],
-    "groundnut": ["peanut"],
-    "nut": ["peanut", "tree_nut"],
-    "cashew": ["tree_nut"],
-    "almond": ["tree_nut"],
-    "walnut": ["tree_nut"],
-    "pistachio": ["tree_nut"],
-    "prawn": ["shellfish"],
-    "shrimp": ["shellfish"],
-    "crab": ["shellfish"],
-    "seafood": ["shellfish", "fish"],
+    "dairy": "milk, lactose, cheese, paneer, curd, dahi, yogurt, yoghurt, butter, ghee, cream, malai, khoya, whey, casein, doodh, दूध",
+    "gluten": "wheat, maida, atta, suji, rava, semolina, barley, celiac, coeliac, गेहूं",
+    "soy": "soya, soybean, soya bean, soy milk, soya milk, tofu, सोया",
+    "peanut": "peanut butter, groundnut, ground nut, moongfali, moongphali, mungfali, mungphali, monkey nut, nut, मूंगफली",
+    "tree_nut": "treenut, nut, dry fruit, cashew, cashew nut, pine nut, kaju, almond, almond milk, badam, walnut, akhrot, pistachio, pista, hazelnut, pecan, काजू, बादाम",
+    "egg": "anda, mayo, mayonnaise, omelette, अंडा",
+    "shellfish": "shell fish, seafood, prawn, jhinga, shrimp, crab, lobster, crustacean, झींगा",
+    "fish": "seafood, machli, machhli, मछली",
+    "onion": "pyaz, pyaaz, प्याज",
+    "garlic": "lahsun, lehsun, लहसुन",
+    "coconut": "coconut milk, nariyal",
 }
+LABELS_OF: dict[str, set[str]] = {}
+for _label, _names in SYNONYMS.items():
+    for _name in [_label.replace("_", " "), *_names.split(", ")]:
+        LABELS_OF.setdefault(_name, set()).add(_label)
+
+# Words around an allergy that are not one: "severe nut allergy", "dairy products", "gluten free", "none".
+NOT_ALLERGENS = re.compile(r"allerg\w*|intoleran\w*|sensitiv\w*|disease|severe|mild|product|item|food|free|oil|sauce|flour|cow|any|all|kind|type|of|to|"
+                           r"the|with|without|no|non|not|none|nil|na|nothing|my|am|have|is|\w")
 
 DIET_ALLOWS = {
     "veg": lambda dish: dish["veg_type"] == "veg",
@@ -47,13 +56,23 @@ DIET_ALLOWS = {
     "nonveg": lambda dish: True,
 }
 
+# Which diets are stricter than this one.
+STRICTER = {"nonveg": {"eggetarian", "veg", "jain"}, "eggetarian": {"veg", "jain"}, "veg": {"jain"}, "jain": set()}
 
-def normalise_allergens(words: list[str]) -> list[str]:
-    """Turn "Peanuts", "tree nuts" or "milk" into the labels the dataset uses."""
+
+def normalise_allergens(phrases: list[str]) -> list[str]:
+    """Turn "Peanuts", "lactose intolerant" or "milk and tree nuts" into the labels the dataset uses. The longest name counts
+    first and only once, so "peanut butter" is not butter. What we do not know is kept as it is, and the user is asked about it."""
     found = set()
-    for word in words:
-        key = " ".join(word.lower().replace("_", " ").replace("-", " ").split()).removesuffix("s")
-        found.update(SYNONYMS.get(key, [key.replace(" ", "_")]))
+    for phrase in phrases:
+        for part in re.split(r"[,;&/+\n]|\b(?:and|or|aur)\b", phrase.lower()):
+            words = [re.sub(r"(?<=[^siu])s$", "", word) for word in re.split(r"[^\w\u0900-\u097F]+|_", part)]  # the range is Hindi
+            text = " ".join(word for word in words if word and not NOT_ALLERGENS.fullmatch(word))
+            for name in sorted(LABELS_OF, key=len, reverse=True):
+                if f" {name} " in f" {text} ":
+                    found |= LABELS_OF[name]
+                    text = " ".join(f" {text} ".replace(f" {name} ", "  ").split())
+            found.add(text.replace(" ", "_"))
     return sorted(found - {""})
 
 

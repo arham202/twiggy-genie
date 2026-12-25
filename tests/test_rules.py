@@ -5,8 +5,10 @@ from datetime import datetime, timedelta, timezone
 from itertools import combinations
 from pathlib import Path
 
+import pytest
+
 from app.delivery import distance_km, eta_minutes, status_at
-from app.guard import LABELLED, blocked, normalise_allergens, unlabelled
+from app.guard import LABELLED, LABELS_OF, blocked, normalise_allergens, unlabelled
 
 DISHES = json.loads((Path(__file__).parent.parent / "data/dishes.json").read_text(encoding="utf-8"))
 
@@ -35,6 +37,28 @@ def test_everyday_allergy_words():
     assert normalise_allergens(["Peanuts", "tree nuts", "Tree-Nut", "MILK", "eggs"]) == ["dairy", "egg", "peanut", "tree_nut"]
     assert normalise_allergens(["nuts"]) == ["peanut", "tree_nut"]
     assert normalise_allergens(["", "  "]) == []
+
+
+@pytest.mark.parametrize("phrase, labels", [
+    ("peanut allergy", "peanut"), ("severe nut allergy", "peanut tree_nut"), ("I am allergic to peanuts", "peanut"), ("nut-free", "peanut tree_nut"),
+    ("peanut butter", "peanut"), ("peanut oil", "peanut"), ("moongphali", "peanut"), ("soy milk", "soy"), ("almond milk", "tree_nut"), ("butter", "dairy"),
+    ("lactose intolerant", "dairy"), ("dairy products", "dairy"), ("cow's milk", "dairy"), ("cheese", "dairy"), ("ghee", "dairy"), ("Paneer", "dairy"),
+    ("celiac disease", "gluten"), ("wheat flour", "gluten"), ("maida", "gluten"), ("soybean", "soy"), ("soy sauce", "soy"), ("tofu", "soy"),
+    ("kaju", "tree_nut"), ("cashew nuts", "tree_nut"), ("treenuts", "tree_nut"), ("hazelnuts", "tree_nut"), ("anda", "egg"), ("मूंगफली", "peanut"),
+    ("shell fish", "shellfish"), ("crustaceans", "shellfish"), ("jhinga", "shellfish"), ("seafood", "fish shellfish"), ("pyaz", "onion"),
+    ("peanuts and tree nuts", "peanut tree_nut"), ("peanut, dairy & egg", "dairy egg peanut"), ("milk aur anda", "dairy egg"), ("sesame peanut", "peanut sesame"),
+    ("black pepper", "black_pepper"), ("citrus", "citrus"), ("none", ""), ("No allergies", ""), ("n/a", ""), ("nil", ""),
+])
+def test_allergies_the_way_people_say_them(phrase, labels):
+    """Found by a tester: with "peanut butter" as the allergy, a dish with peanuts could be ordered."""
+    assert normalise_allergens([phrase]) == labels.split()
+
+
+def test_no_dish_name_knows_more_than_its_label():
+    """ "Paneer" now means dairy. That is only safe if every dish with paneer in its name is labelled dairy."""
+    for dish in DISHES:
+        for word in dish["name"].lower().split():
+            assert LABELS_OF.get(word, set()) <= {*dish["allergens"], "fish"}, dish
 
 
 def test_allergy_without_a_label_falls_back_to_the_dish_name():

@@ -17,7 +17,7 @@ from .db import pool
 from .delivery import STAGES
 from .guard import Refusal, normalise_allergens
 from .mcp_server import PUBLIC_URL
-from .models import Cart, Cuisine, Diet, Login, Menu, Order, Preview, Profile, SearchResult, SignUp
+from .models import Allergens, Cart, Cuisine, Diet, Login, Menu, Order, Preview, Profile, SearchResult, SignUp, Usual
 
 router = APIRouter(prefix="/api")
 COOKIE = "session"
@@ -63,10 +63,14 @@ async def signup(form: SignUp, response: Response):
 
 
 @router.post("/login")
-async def login(form: Login, response: Response):
+async def login(form: Login, request: Request, response: Response):
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "")  # Vercel sets the header itself
     async with pool.connection() as conn:
-        user = await auth.log_in(conn, form)
-        set_cookie(response, await auth.new_token(conn, user["id"]))
+        user = await auth.log_in(conn, form, ip)
+        if user:
+            set_cookie(response, await auth.new_token(conn, user["id"]))
+    if not user:  # raised only here, because an error inside the block above would undo the count of wrong passwords
+        raise Refusal("WRONG_LOGIN", "Wrong email or password.")
     return public(user)
 
 
@@ -155,6 +159,7 @@ class AddItem(BaseModel):
 
 class SetQuantity(BaseModel):
     quantity: int = Field(ge=0, le=100)
+    guest_id: str | None = Field(None, description="Only for the host of a group order: whose line this is")
 
 
 class PreviewRequest(BaseModel):
@@ -178,7 +183,7 @@ async def add_item(item: AddItem, user: User) -> Cart:
 
 @router.put("/cart/items/{dish_id}")
 async def set_quantity(dish_id: str, body: SetQuantity, user: User) -> Cart:
-    return await commerce.update_cart_item(user, dish_id, body.quantity)
+    return await commerce.update_cart_item(user, dish_id, body.quantity, body.guest_id)
 
 
 @router.post("/orders/preview")
@@ -189,6 +194,16 @@ async def preview(body: PreviewRequest, user: User) -> Preview:
 @router.post("/orders")
 async def place(body: PlaceRequest, user: User) -> Order:
     return await commerce.place_order(user, body.confirmation_id, body.acknowledged_total)
+
+
+@router.get("/orders")
+async def orders(user: User) -> list[Order]:
+    return await commerce.list_orders(user)
+
+
+@router.get("/usual")
+async def usual(user: User) -> Usual:
+    return await commerce.get_usual(user)
 
 
 @router.get("/orders/{order_id}")
@@ -227,13 +242,18 @@ class ChatMessage(BaseModel):
     message: str = Field(min_length=1, max_length=500)
 
 
+replying = set()  # keeps the running replies alive: Python may drop a task that nobody holds
+
+
 @router.post("/chat")
 async def chat(body: ChatMessage, request: Request, user: User) -> StreamingResponse:
     """Streams Genie's reply: text, tool calls, questions and results, as they happen."""
-    async def stream():
+    events = asyncio.Queue()
+
+    async def reply():
         try:
             async for event in genie.chat_turn(user, read_token(request), body.message):
-                yield f"data: {json.dumps(event)}\n\n"
+                events.put_nowait(event)
         except Exception as error:
             while isinstance(error, ExceptionGroup):  # the MCP client wraps errors in a group
                 error = error.exceptions[0]
@@ -242,20 +262,31 @@ async def chat(body: ChatMessage, request: Request, user: User) -> StreamingResp
                 message = error.message
             else:
                 logging.exception("chat turn failed")
-            yield f"data: {json.dumps({'type': 'error', 'message': message})}\n\n"
+            events.put_nowait({"type": "error", "message": message})
+        events.put_nowait(None)
+
+    # A task of its own, so that the reply is finished and saved even if the visitor reloads the page in the middle.
+    task = asyncio.create_task(reply())
+    replying.add(task)
+    task.add_done_callback(replying.discard)
+
+    async def stream():
+        while event := await events.get():
+            yield f"data: {json.dumps(event)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/chat")
 async def chat_history(user: User) -> list[dict]:
-    return genie.as_events(await genie.load_history(user))
+    return genie.as_events(await genie.load_history(user, genie.SHOW_TURNS))
 
 
 @router.delete("/chat")
 async def new_chat(user: User):
     async with pool.connection() as conn:
         await conn.execute("delete from messages where user_id = %s", (user["id"],))
+        await conn.execute("delete from search_limits where user_id = %s", (user["id"],))  # "under 100" was part of the old chat
     return {"ok": True}
 
 
@@ -263,8 +294,8 @@ async def new_chat(user: User):
 
 class Guest(BaseModel):
     name: str = Field(pattern=r"^[^\W\d_][\w .'-]{0,19}$", description="Shown to the host, so kept short and plain")
-    diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "nonveg"
-    allergens: list[str] = []
+    diet: Diet = "nonveg"
+    allergens: Allergens = []
 
 
 @router.post("/group")
@@ -331,7 +362,7 @@ async def group_menu(both: HostAndGuest):
     cart = await commerce.view_cart(host)
     if not cart.restaurant_id:
         raise Refusal("CART_EMPTY", "The host's cart is empty right now.")
-    me = {key: guest[key] for key in ("name", "diet", "allergens")}
+    me = {key: guest[key] for key in ("id", "name", "diet", "allergens")}  # id: two friends may have the same name
     return {"menu": await commerce.get_menu(guest, cart.restaurant_id), "cart": cart, "me": me}
 
 
@@ -340,8 +371,8 @@ async def group_item(dish_id: str, body: SetQuantity, both: HostAndGuest) -> Car
     """Set how many of a dish this guest wants. Zero removes it."""
     host, guest = both
     try:
-        return await commerce.update_cart_item(host, dish_id, body.quantity, eater=guest)
+        return await commerce.update_cart_item(host, dish_id, body.quantity, guest=guest)
     except Refusal as refusal:
         if refusal.code != "NOT_IN_CART" or body.quantity == 0:
             raise
-    return await commerce.add_to_cart(host, dish_id, body.quantity, eater=guest)
+    return await commerce.add_to_cart(host, dish_id, body.quantity, guest=guest)
