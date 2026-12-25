@@ -199,7 +199,8 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
 
     await talk("a dosa and D9999", Script([ADD, ("add_to_cart", {"dish_id": "D9999"})], QUESTION))  # it has to ask first, so no preview
     assert (await web.get("/api/chat", headers=talk.session)).json()[-1]["type"] == "question"
-    events = await talk("hm", Script("Your dosa costs ₹343. Should I place this order?"))
+    await talk("hm", Script("I have updated your order. Please confirm if you would like me to proceed."))
+    events = await talk("yes", Script())
     assert results(events, "preview_order")[0]["result"]["total"] == 343
 
     events = await talk("remove it", Script(("update_cart_item", {"dish_id": "D0001", "quantity": 0}), "Done."))
@@ -225,6 +226,33 @@ async def test_a_dish_is_chosen_after_the_search_and_not_with_it(web, talk):
     assert script.replies == [] and [item["dish_id"] for item in results(events, "preview_order")[-1]["result"]["items"]] == ["D0001"]
     assert len(results(events, "add_to_cart")) == len(results(events, "preview_order")) == 1 and "NOT_DONE" not in str(events)
     assert "NOT_DONE" not in (await web.get("/api/chat", headers=talk.session)).text
+
+
+@pytest.mark.parametrize("message, reply", [
+    ("a pizza please", "Nobody here sells pizza, so I cannot place an order for one."),
+    ("a dessert under 400", "There are no desserts under ₹400."),
+    ("a pizza under 400", ("search_restaurants", {"query": "pizza"})),
+])
+async def test_an_old_cart_does_not_slip_in_when_the_talk_is_about_something_else(talk, message, reply):
+    """A review found it: the preview of the old dosa came along with these answers, so an "ok" to them would have ordered it."""
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    events = await talk(message, Script(reply, "There is no pizza here."))
+    assert not results(events, "preview_order")
+    assert not results(await talk("ok", Script("What else would you like?")), "place_order")
+
+
+@pytest.mark.parametrize("text, only", [
+    ("actually 1000 is fine", True), ("ok, my limit is 700", True), ("forget the limit", True), ("budget is 2k now", True), ("1000 tak chalega bhai", True),
+    ("a dessert under 400", False), ("something spicy under 300", False), ("is 1000 fine?", False), ("make it two", False), ("biryani max 500", False),
+])
+def test_a_message_about_the_limit_and_nothing_else(text, only):
+    assert genie.only_a_limit(text) == only
+
+
+async def test_a_model_that_never_waits_for_the_search_still_gets_there(talk):
+    both = [("search_restaurants", {"query": "dosa"}), ADD, PREVIEW]
+    events = await talk("a masala dosa please", script := Script(both, both, "never reached"))
+    assert script.replies == ["never reached"] and results(events, "preview_order")[0]["result"]["total"] == 343
 
 
 async def test_do_is_also_a_number(talk):

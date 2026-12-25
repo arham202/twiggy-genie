@@ -175,9 +175,6 @@ def split_questions(text: str) -> tuple[str, str]:
 ABOUT_ORDERING = re.compile(r"\b(place|proceed(?! with (?!(?:the|this|your) order))|confirm|go ahead|order (?:it|this|now|kar))\b", re.IGNORECASE)
 
 
-WANTS_A_YES = re.compile(r"\b(?:confirm|proceed|go ahead|say yes|place (?:it|this|the|your|an?) )", re.IGNORECASE)
-
-
 def last_question(messages: list[dict]) -> str:
     """What Genie asked in his last reply, in plain text or with the question tool and its choices. Only what the user has seen:
     a question that code refused must not take the yes away from the preview."""
@@ -257,6 +254,13 @@ def stated_limit(messages: list[dict]) -> int | None:
         if LIMIT_GONE.search(text):
             return NO_LIMIT
     return None
+
+
+def only_a_limit(text: str) -> bool:
+    """ "Actually 1000 is fine" is about the cart. "A dessert under 400" is about something else, and must not bring the cart back."""
+    rest, found = LIMIT.subn(" ", text)
+    rest, gone = LIMIT_GONE.subn(" ", rest)
+    return found + gone > 0 and "?" not in text and _words(YES.sub(" ", rest)) <= FILLER | BESIDE_YES | {"actually", "well", "then", "hmm", "no"}
 
 
 # Common Hindi words in Latin letters: enough to tell "kuch accha dikhao" from English.
@@ -597,9 +601,10 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     # Every change ends with a preview, or there is nothing to say yes to. Found in an eval: a small model changed the cart and only
     # wrote "Should I place this order?". The user said yes, twice, and nothing happened. So code shows the preview if the AI does not,
     # and also after a yes to such a question. The same for "actually 1000 is fine": the total has to be checked against the new limit.
-    has_cart = cart_is_open(messages)
-    owes_preview = has_cart and bool(LIMIT.search(text) or LIMIT_GONE.search(text)) and "?" not in text
-    if is_yes(text) and not may_order and ABOUT_ORDERING.search(last_question(messages)):
+    owes_preview = only_a_limit(text) and cart_is_open(messages)
+    said = " ".join(message["content"] for message in last_reply(messages) if message["role"] == "assistant")
+    asked_for_yes = ABOUT_ORDERING.search(last_question(messages)) or cart_is_open(messages) and ABOUT_ORDERING.search(said)
+    if is_yes(text) and not may_order and asked_for_yes:
         first = [own_call("preview_order", {})]
 
     # Ask or act. A vague request leaves Genie only the question tool. Otherwise the tool needs a reason: it is gone right after
@@ -620,6 +625,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
         reminder += f'"{number[0]}" means: {NUMBERS[number[1].lower()]} of it. '
     messages[-1] = {"role": "user", "content": f"{text}\n\n({reminder}Language: {language.split()[0]}.)"}
     must_act = must_ask
+    held_back = False
     totals = {"model": None, "tool_calls": 0, "ai_calls": 0, "input": 0, "output": 0, "usd": 0}
 
     async with shop(token) as client:
@@ -648,7 +654,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                 must_act = must_ask
             if note:
                 reply["content"], note = f"{note}\n\n{reply['content']}".strip(), ""  # so that a reload shows it too
-            if not reply.get("tool_calls") and (owes_preview or has_cart and WANTS_A_YES.search(reply["content"])):
+            if owes_preview and not reply.get("tool_calls"):
                 reply["tool_calls"] = [own_call("preview_order", {})]
             if not await save_history(user, [], after=mine):
                 return  # stopped while the AI was thinking, so nothing in the cart changes any more
@@ -665,8 +671,9 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                     answer = QUESTION_SHOWN if may_ask else QUESTION_REFUSED
                     finished = finished or may_ask
                     may_ask = ask_freely = True  # refused only once, so a stubborn model cannot run in circles
-                elif looked and name in ("add_to_cart", "preview_order"):
+                elif looked and not held_back and name in ("add_to_cart", "preview_order"):
                     # A small model searched and added in one step. The id was a guess: he wrote "Jeera Rice", and Kadai Paneer was in the cart.
+                    # Only once per message, or a model that never waits would run in circles.
                     answer = TOO_EARLY
                 else:
                     looked = looked or name in LOOKS
@@ -695,6 +702,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                     yield event
                 step.append({"role": "tool", "tool_call_id": call["id"], "content": answer})
 
+            held_back = held_back or any(message["content"] == TOO_EARLY for message in step)
             # Saved after every step: if a later one fails, Genie still remembers what it already did.
             mine = await save_history(user, step, after=mine)
             if not mine:

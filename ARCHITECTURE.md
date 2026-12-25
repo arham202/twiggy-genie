@@ -94,8 +94,9 @@ Nobody controls what other assistants do, so for them the server's checks are th
 | A preview is ready | Stops and waits for a clear yes | **code** |
 | Above ₹2,000, over budget, or an allergy that nobody labels | Asks what to do. The question itself is written by code too (`second_question`) | **code** |
 | A clear yes to a preview | The order is placed, without any AI | **code** |
-| Genie changed the cart but forgot the preview, or asks for a yes without one | Shows it, so that there is something to say yes to | **code** |
-| The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it, and then the cart is checked against it at once | **code** |
+| Genie changed the cart but forgot the preview, or somebody says yes to a "please confirm" without one | Shows it, so that there is something to say yes to | **code** |
+| Genie adds a dish in the same step as a search | Held back once: the id was a guess, because he had not read the answer yet | **code** |
+| The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it, and a message that says nothing else brings up the preview with it | **code** |
 | Says it plainly: "I'm vegetarian", "lactose intolerant", "no nuts", "bina pyaz ke" | Saved in the profile before the AI starts, so every dish is checked for it (`stated.py`) | **code** |
 | Says it in other words: "peanuts make me ill" | Saved as well | the AI, measured by the evals |
 | Names another address | Says that only the profile can change it | **code** |
@@ -108,7 +109,7 @@ The first three rows used to be the AI's job, and it got them wrong in both dire
 
 This works fully in one direction only. With nothing but the question tool, Genie has to ask. Without the question tool, it can still type a question as plain text, and small models sometimes do. Nothing unsafe can come of it, and the evals count those questions too.
 
-**The prompt** is the same for all nine models, so it is written for the smallest one: what the user may say and what to do then, the rules, and four patterns such as `"make it <number>" -> update_cart_item(<id>, <number>) and preview_order`. The patterns have placeholders and no real dishes. An earlier example named "Spicy noodles", and Genie then offered spicy noodles to people who could not have them. Genie does not get the text for outside assistants any more: it explains `place_order`, a tool that he does not have.
+**The prompt** is the same for all nine models, so it is written for a small one: what the user may say and what to do then, the rules, and four patterns such as `"make it <number>" -> update_cart_item(<id>, <number>) and preview_order`. The patterns have placeholders and no real dishes. An earlier example named "Spicy noodles", and Genie then offered spicy noodles to people who could not have them. Genie does not get the text for outside assistants any more: it explains `place_order`, a tool that he does not have.
 
 ## Text from restaurants is data
 
