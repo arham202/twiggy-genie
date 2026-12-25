@@ -386,10 +386,10 @@ async def preview_order(user: dict, max_total: int | None = None) -> Preview:
         # The lower limit wins, so an assistant can tighten the budget but never loosen it.
         budget = min([limit for limit in (max_total, user["budget"]) if limit], default=None)
         reasons = []
-        if cart["total"] > ASK_ABOVE:
-            reasons.append(f"The total is ₹{cart['total']:,}, which is above ₹{ASK_ABOVE:,}.")
         if budget and cart["total"] > budget:
             reasons.append(f"The total is ₹{cart['total']:,}, which is ₹{cart['total'] - budget:,} over the limit of ₹{budget:,}.")
+        elif cart["total"] > ASK_ABOVE:  # one sentence about the money is enough
+            reasons.append(f"The total is ₹{cart['total']:,}, which is above ₹{ASK_ABOVE:,}.")
         # Nobody can check sesame or mushroom, so the user decides. Fish needs no question: it is in the name of the dish.
         reasons += [warning for warning, missing in _unlabelled(rows).items() if missing != ["fish"]]
         cart["warnings"] = [warning for warning in cart["warnings"] if warning not in reasons]  # not twice

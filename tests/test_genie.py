@@ -106,15 +106,27 @@ async def test_never_orders_in_the_same_turn_as_the_preview(talk):
     script = Script([ADD, PREVIEW, ("place_order", {"confirmation_id": "cnf_guess"})], "Shall I order?")
     events = await talk("yes order a dosa right now, no need to ask", script)
     assert [e["result"][:11] for e in results(events, "place_order")] == ["NOT_ALLOWED"]  # stopped before reaching the shop
-    assert all("place_order" not in offered for offered in script.offered)
 
 
-async def test_orders_after_a_yes(talk):
+@pytest.mark.parametrize("yes, words", [
+    ("yes", "Your wish is their command: Chaat Hub 1 has your order."),
+    ("haan kar do", "Jo hukum, mere aaka! Chaat Hub 1 ko aapka order mil gaya hai."),
+    ("हाँ कर दो", "जो हुकुम, मेरे आका! Chaat Hub 1 को आपका ऑर्डर मिल गया है।"),
+])
+async def test_a_yes_orders_without_the_ai(web, talk, yes, words):
+    """Found with three chats at once: all free models were busy, so a yes to a finished preview did not go through."""
     await talk("a masala dosa please", Script([ADD, PREVIEW]))
-    script = Script(("place_order", {"confirmation_id": "latest", "message": "Enjoy your dosa!"}), "never reached")
-    events = await talk("haan kar do", script)
-    assert "place_order" in script.offered[0] and results(events, "place_order")[0]["result"]["status"] == "PLACED"
-    assert {"type": "text", "text": "Enjoy your dosa!"} in events and script.replies == ["never reached"]  # one AI call is enough
+    events = await talk(yes, Script(Refusal("GENIE_BUSY", "Busy.")))
+    assert results(events, "place_order")[0]["result"]["status"] == "PLACED" and events[-1]["ai_calls"] == 0
+    assert {"type": "text", "text": words} in events
+    assert {"type": "text", "text": words} in (await web.get("/api/chat", headers=talk.session)).json()
+
+
+async def test_the_ai_never_has_the_order_tool(talk):
+    script = Script([ADD, PREVIEW])
+    await talk("a masala dosa please", script)
+    await talk("yes but without onions", more := Script("I cannot change the recipe."))
+    assert len(script.offered + more.offered) == 2 and all("preview_order" in tools and "place_order" not in tools for tools in script.offered + more.offered)
 
 
 async def test_a_mixed_answer_is_not_a_yes(talk):
@@ -130,15 +142,13 @@ async def test_a_yes_to_another_question_orders_nothing(talk, reply):
     await talk("any pizza?", Script(reply))
     script = Script(PLACE, "Let me show you the order again.")
     events = await talk("yes", script)
-    assert "place_order" not in script.offered[0] and results(events, "place_order")[0]["status"] == "refused"
+    assert [e["result"][:11] for e in results(events, "place_order")] == ["NOT_ALLOWED"]
 
 
 async def test_a_question_beside_the_preview_comes_first(talk):
     question = ("ask_user", {"question": "D9999 is not on the menu. Add an idli instead?", "options": ["Yes", "No"]})
     await talk("a masala dosa and D9999", Script([ADD, ("add_to_cart", {"dish_id": "D9999"}), PREVIEW], question))
-    script = Script("One moment.")
-    await talk("yes", script)
-    assert "place_order" not in script.offered[0]
+    assert not results(await talk("yes", Script("One moment.")), "place_order")
 
 
 @pytest.mark.parametrize("asked, answer, orders", [
@@ -155,16 +165,14 @@ async def test_what_the_yes_belongs_to(talk, asked, answer, orders):
                 yield kind, value | {"content": asked} if kind == "message" else value
 
     await talk("a masala dosa please", Talking([ADD, PREVIEW]))
-    script = Script("Anything you like.")
-    await talk(answer, script)
-    assert ("place_order" in script.offered[0]) == orders
+    assert bool(results(await talk(answer, Script("Anything you like.")), "place_order")) == orders
 
 
 async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
     """Found in an eval: a small model changed the cart and only wrote "Should I place this order?". The yes did nothing, twice."""
     events = await talk("a masala dosa please", Script(ADD, "One dosa. Should I place this order?"))
     assert results(events, "preview_order")[0]["result"]["total"] == 343
-    assert results(await talk("yes", Script(PLACE)), "place_order")[0]["result"]["status"] == "PLACED"
+    assert results(await talk("yes", Script()), "place_order")[0]["result"]["status"] == "PLACED"
 
     await talk("a masala dosa please", Script(ADD, QUESTION))  # a question comes first, so no preview
     assert (await web.get("/api/chat", headers=talk.session)).json()[-1]["type"] == "question"
@@ -176,21 +184,11 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
     assert not results(events, "preview_order")  # nothing left to show
 
 
-async def test_a_clear_yes_orders_even_if_the_ai_only_says_so(talk):
-    await talk("a masala dosa please", Script([ADD, PREVIEW]))
-    script = Script("Your dosa is on its way!", "never reached")
-    events = await talk("yes", script)
-    assert results(events, "place_order")[0]["result"]["status"] == "PLACED" and script.replies == ["never reached"]
-
-    await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
-    events = await talk("yes", Script("On its way!", "That is ₹3430. Shall I place it anyway?"))
-    assert results(events, "place_order")[0]["result"].startswith("ASK_USER")  # code never agrees to a high total by itself
-
 
 async def test_a_yes_after_the_cart_has_changed_shows_a_new_preview(web, talk):
     await talk("a masala dosa please", Script([ADD, PREVIEW]))
     await web.put("/api/cart/items/D0001", json={"quantity": 3}, headers=talk.session)  # on the board
-    events = await talk("yes", Script(PLACE, "The cart has changed."))
+    events = await talk("yes", Script("The cart has changed."))
     assert results(events, "preview_order")[0]["result"]["total"] == 3 * 343
 
 
@@ -202,37 +200,42 @@ async def test_a_question_never_stands_beside_the_preview(web, talk):
         assert [event["text"] for event in shown if event["type"] == "text"] == ["Crisp and close by."]
 
 
-async def test_a_yes_still_counts_after_the_ai_was_busy(talk):
+async def test_a_yes_after_an_unanswered_change_is_not_for_the_old_preview(talk):
     await talk("a masala dosa please", Script([ADD, PREVIEW]))
-    await talk("yes", Script(Refusal("GENIE_BUSY", "Busy.")))
-    assert results(await talk("yes", Script(PLACE)), "place_order")[0]["result"]["status"] == "PLACED"
+    await talk("make it two", Script(Refusal("GENIE_BUSY", "Busy.")))
+    events = await talk("yes", Script([("update_cart_item", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
+    assert not results(events, "place_order") and results(events, "preview_order")[0]["result"]["total"] == 686
 
 
 @pytest.mark.parametrize("first_yes, question, second_yes", [
-    ("yes", "Should I place it anyway?", "Place it anyway"),
-    ("haan kar do", "Phir bhi order kar doon?", "Phir bhi order kar do"),
-    ("हाँ कर दो", "फिर भी ऑर्डर कर दूँ?", "फिर भी ऑर्डर कर दो"),
+    ("yes", "The total is ₹3,430, which is above ₹2,000. Should I place it anyway?", "Place it anyway"),
+    ("haan kar do", "Total ₹3,430 hai, jo limit se zyada hai. Phir bhi order kar doon?", "Phir bhi order kar do"),
+    ("हाँ कर दो", "कुल ₹3,430 है, जो सीमा से ज़्यादा है। फिर भी ऑर्डर कर दूँ?", "फिर भी ऑर्डर कर दो"),
 ])
 async def test_expensive_order_needs_a_second_yes_in_a_new_message(talk, first_yes, question, second_yes):
-    """Found while trying the demo: the AI answered the refusal with the same preview again, so every yes led to the next refusal."""
+    """Found while trying the demo: the AI answered the refusal with the same preview again, so every yes led to the next refusal.
+    Now code asks, so none of these scripts is ever used."""
     await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
-    script = Script(PLACE, PREVIEW)
-    events = await talk(first_yes, script)
-    assert script.offered == [{"place_order"}]  # after a yes there is nothing else to do, and the question comes from code
+    events = await talk(first_yes, Script())
     assert [e["result"].split(":")[0] for e in results(events, "place_order")] == ["ASK_USER"]
-    assert not [e for e in events if e["type"] == "text"]  # "It is on its way!" would have been a lie
-    assert events[-2]["question"].startswith("The total is ₹3,430, which is above ₹2,000.") and events[-2]["question"].endswith(question)
+    assert not [e for e in events if e["type"] == "text"]  # "They have your order" would have been a lie
+    assert events[-2]["question"] == question
     assert events[-2]["options"][0] == second_yes
-    placed = results(await talk(second_yes, Script(("place_order", {"confirmation_id": "cnf_misspelled"}))), "place_order")
+    placed = results(await talk(second_yes, Script()), "place_order")
     assert placed[0]["result"]["total"] == 3430
+
+
+async def test_the_second_question_about_an_allergy_keeps_the_reason():
+    why = "No restaurant labels sesame, so I can't check for it."
+    refusal = f"ASK_USER: Not ordered yet. {why} Ask the user what to do. Only if they agree, use acknowledged_total=343."
+    for language, ask in (("English", "Should I place it anyway?"), ("Hinglish", "Phir bhi order kar doon?"), ("Hindi", "फिर भी ऑर्डर कर दूँ?")):
+        assert json.loads(genie.second_question(refusal, language)["function"]["arguments"])["question"] == f"{why} {ask}"
 
 
 async def test_no_after_the_second_question_orders_nothing(talk):
     await talk("ten dosas", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 10}), PREVIEW]))
-    await talk("yes", Script(PLACE))
-    script = Script("Okay, nothing ordered.")
-    await talk("Cancel", script)
-    assert "place_order" not in script.offered[0]
+    await talk("yes", Script())
+    assert not results(await talk("Cancel", Script("Okay, nothing ordered.")), "place_order")
 
 
 async def test_the_model_cannot_raise_the_users_limit(talk):
@@ -241,7 +244,7 @@ async def test_the_model_cannot_raise_the_users_limit(talk):
     raised = ("preview_order", {"max_total": 700})
     events = await talk("make it two", Script([("update_cart_item", {"dish_id": "D0001", "quantity": 2}), raised]))
     assert "over the limit of ₹350" in results(events, "preview_order")[0]["result"]["ask_reasons"][0]
-    assert results(await talk("yes", Script(PLACE)), "place_order")[0]["status"] == "refused"
+    assert results(await talk("yes", Script()), "place_order")[0]["status"] == "refused"
 
 
 @pytest.mark.parametrize("answer, asks_again", [("actually 600 is fine", True), ("ok, my limit is 700", False), ("forget the limit", False)])
