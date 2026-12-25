@@ -199,12 +199,20 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
 
     await talk("a dosa and D9999", Script([ADD, ("add_to_cart", {"dish_id": "D9999"})], QUESTION))  # it has to ask first, so no preview
     assert (await web.get("/api/chat", headers=talk.session)).json()[-1]["type"] == "question"
-    await talk("hm", Script("Your dosa costs ₹343. Should I place this order?"))
-    events = await talk("yes", Script())
+    events = await talk("hm", Script("Your dosa costs ₹343. Should I place this order?"))
     assert results(events, "preview_order")[0]["result"]["total"] == 343
 
     events = await talk("remove it", Script(("update_cart_item", {"dish_id": "D0001", "quantity": 0}), "Done."))
     assert not results(events, "preview_order")  # nothing left to show
+    assert not results(await talk("ok, and now?", Script("Tell me a dish and I will place the order.")), "preview_order")
+
+
+async def test_a_raised_limit_is_checked_at_once(talk):
+    """Found in an eval: "actually 1000 is fine" got the answer "Please confirm", without a preview. The yes after it ordered nothing."""
+    await talk("two masala dosas under 400", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
+    preview = results(await talk("actually 1000 is fine", Script("Great, 1000 it is.")), "preview_order")[0]["result"]
+    assert preview["total"] == 686 and not preview["ask_reasons"]
+    assert results(await talk("yes", Script()), "place_order")[0]["result"]["status"] == "PLACED"
 
 
 
@@ -413,13 +421,13 @@ async def test_a_new_chat_forgets_the_words_but_not_the_daily_limit(web, talk, m
 
 
 async def test_genie_knows_what_is_blocked_and_why(talk, shopper):
-    """Found in an eval run: "Chinese is not available for you", without the reason, which was soy."""
+    """Found in eval runs: "Chinese is not available for you", without the reason, which was soy. Then the same with egg fried rice."""
     talk.session["Authorization"] = f"Bearer {(await shopper(diet='veg', allergens=['soy'], city='Pune')).token}"
     script = Script("Hi!")
     await talk("is anything good near me?", script)
     line = next(line for line in script.prompt.splitlines() if line.startswith("Open now and safe for them"))
-    safe, blocked = line.split("Open, but blocked by their diet or allergies: ")
-    assert "Chinese" not in safe and blocked.startswith("Chinese (soy)")
+    safe, blocked = line.split("Open, but not for this user: ")
+    assert "Chinese" not in safe and "Egg Fried Rice (soy)" in blocked and "Butter Chicken (not veg)" in blocked and "Dosa" not in blocked
 
 
 async def test_genie_knows_which_cuisines_it_can_offer(talk):

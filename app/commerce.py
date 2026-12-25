@@ -246,23 +246,24 @@ async def _search_note(user: dict, wanted: str, exact: bool, any_hits: bool, lef
 
 
 async def cuisines_for(user: dict) -> str:
-    """What is open now and safe for this user, and what is not: "South Indian from ₹184 (Idli Sambar, Masala Dosa). Open, but blocked
-    by their diet or allergies: Chinese (soy)". Without it, assistants tried one cuisine after another, or offered a closed one.
-    Without the names of the dishes, Genie once offered samosa and sev puri, which nobody here sells."""
+    """What is open now and safe for this user, and what is not: "South Indian from ₹184 (Idli Sambar, Masala Dosa). Open, but not
+    for this user: Egg Fried Rice (egg)". Without it, assistants tried one cuisine after another, or offered a closed one. Without the
+    names of the dishes, Genie once offered samosa, which nobody here sells, and called a dish with egg "not available"."""
     async with pool.connection() as conn:
         dishes = await (await conn.execute(
             f"select {DISH_COLUMNS} from dishes d join restaurants r on r.id = d.restaurant_id where r.city = %s and r.is_open", (user["city"],)
         )).fetchall()
-    cheapest, names, reasons = {}, {}, {}
+    cheapest, names, never = {}, {}, {}
     for dish in dishes:
+        name = dish["name"].split(" (")[0]
         if reason := blocked(user, dish):
-            reasons.setdefault(dish["cuisine"], set()).add(reason.rule)
+            never[name] = reason.rule if reason.code == "ALLERGEN_BLOCKED" else f"not {reason.rule}"
         else:
             cheapest[dish["cuisine"]] = min(dish["price"], cheapest.get(dish["cuisine"], dish["price"]))
-            names.setdefault(dish["cuisine"], set()).add(dish["name"].split(" (")[0])
+            names.setdefault(dish["cuisine"], set()).add(name)
     safe = ", ".join(f"{cuisine} from ₹{price} ({', '.join(sorted(names[cuisine]))})" for cuisine, price in sorted(cheapest.items())) or "nothing"
-    never = ", ".join(f"{cuisine} ({', '.join(sorted(rules))})" for cuisine, rules in sorted(reasons.items()) if cuisine not in cheapest)
-    return f"{safe}. Open, but blocked by their diet or allergies: {never}" if never else safe
+    not_safe = ", ".join(f"{name} ({why})" for name, why in sorted(never.items()) if not any(name in some for some in names.values()))
+    return f"{safe}. Open, but not for this user: {not_safe}" if not_safe else safe
 
 
 async def get_menu(user: dict, restaurant_id: str) -> Menu:

@@ -90,12 +90,12 @@ Nobody controls what other assistants do, so for them the server's checks are th
 | Nothing was found, or something was refused | It may ask again, says why, and offers what is close. It does not put another dish in the cart by itself | **code** opens the door, the AI asks |
 | "What do you have?", "show me your options" | It may offer choices | **code** opens the door, the AI decides |
 | Points at nothing: "make it two" with an empty cart | Asks | the AI, measured by the evals |
-| It offers another cuisine | It knows which ones are open and safe for this user right now, and what blocks the others | list from **code**, words from the AI |
+| It offers something else | It knows which dishes are open and safe for this user right now, and what blocks each of the others. So it says "contains egg" and not "not available" | list from **code**, words from the AI |
 | A preview is ready | Stops and waits for a clear yes | **code** |
 | Above ₹2,000, over budget, or an allergy that nobody labels | Asks what to do. The question itself is written by code too (`second_question`) | **code** |
 | A clear yes to a preview | The order is placed, without any AI | **code** |
-| Genie changed the cart but forgot the preview | Shows it, so that there is something to say yes to | **code** |
-| The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it | **code** |
+| Genie changed the cart but forgot the preview, or asks for a yes without one | Shows it, so that there is something to say yes to | **code** |
+| The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it, and then the cart is checked against it at once | **code** |
 | Says it plainly: "I'm vegetarian", "lactose intolerant", "no nuts", "bina pyaz ke" | Saved in the profile before the AI starts, so every dish is checked for it (`stated.py`) | **code** |
 | Says it in other words: "peanuts make me ill" | Saved as well | the AI, measured by the evals |
 | Names another address | Says that only the profile can change it | **code** |
@@ -107,6 +107,8 @@ The principle: choosing food is a matter of taste, so the AI does it. Anything t
 The first three rows used to be the AI's job, and it got them wrong in both directions. With the same prompt, it asked about "something nice" in one test run and guessed in the next. Later it asked 15 times in one run although the search had already found the answer. A better prompt made each mistake rarer, never impossible, so code now decides which tools Genie has at that moment (`is_too_vague` and `may_ask` in `genie.py`).
 
 This works fully in one direction only. With nothing but the question tool, Genie has to ask. Without the question tool, it can still type a question as plain text, and small models sometimes do. Nothing unsafe can come of it, and the evals count those questions too.
+
+**The prompt** is the same for all nine models, so it is written for the smallest one: what the user may say and what to do then, the rules, and four patterns such as `"make it <number>" -> update_cart_item(<id>, <number>) and preview_order`. The patterns have placeholders and no real dishes. An earlier example named "Spicy noodles", and Genie then offered spicy noodles to people who could not have them. Genie does not get the text for outside assistants any more: it explains `place_order`, a tool that he does not have.
 
 ## Text from restaurants is data
 
@@ -175,7 +177,7 @@ erDiagram
 - Restaurants have opening hours in the dataset, and a flag that says if they are open. Only the flag counts here. With the hours, nearly every restaurant would be closed for somebody who tries this at midnight.
 - What people say about their health goes to the AI provider, together with their message. Google and NVIDIA may keep what free accounts send. For a real shop I would pay for a provider that does not.
 - An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when I asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
-- Each of the two free Gemini models answers 500 requests a day, and one order needs about 3 or 4. After roughly 300 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limit of 100 requests a day and 8,000 tokens a minute, which is about one order a minute. The last backup is Kilo: 200 requests an hour for each IP address, which a host like Vercel may share between many apps. Two of its three models come from NVIDIA, which logs what they are sent. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
+- Each of the two free Gemini models answers 500 requests a day, and one order needs about 3 or 4. After roughly 300 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limits of 100 requests and 200,000 tokens a day, which is about 55 of Genie's requests, and 8,000 tokens a minute. The last backup is Kilo: 200 requests an hour for each IP address, which a host like Vercel may share between many apps. Two of its three models come from NVIDIA, which logs what they are sent. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
 - Each account may send Genie 60 messages a day, to protect the free AI quota. A new chat deletes the old one, but not this count. New accounts are free, so this slows abuse down but does not stop it.
 - The free plans of the hosts have monthly limits too: 4 hours of CPU time on Vercel, 100 compute hours on Neon. So nothing runs in the background, and a page in a hidden tab stops asking for news about a group order.
 - Orders and payments are simulated.
@@ -188,9 +190,10 @@ erDiagram
 | `app/guard.py` | Allergy and diet check |
 | `app/mcp_server.py` | The tools other assistants see |
 | `app/genie.py` | The conversation loop |
+| `app/spelling.py` | "briyani" and "penuts": the nearest known word, for the search and for allergies |
 | `app/stated.py` | What code reads from the user's own words: diet, allergies, another address |
 | `app/api.py` | REST API and live streams for the website |
 | `app/auth.py`, `app/db.py`, `app/schema.sql` | Accounts, database, tables |
 | `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |
 | `tests/` | Every rule above, tested without an AI |
-| `evals/` | 40 real conversations with the AI, more with edits and allergies said in the chat, and the same test for an assistant that is not ours and for the backup models |
+| `evals/` | 40 real conversations with the AI, more with edits, allergies said in the chat and 15 traps. The same for an assistant that is not ours, and for each model alone |
