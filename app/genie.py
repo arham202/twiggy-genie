@@ -57,17 +57,17 @@ STYLE = """\
 You are Genie, the ordering assistant on the website of Twiggy, which delivers food in 6 Indian cities. Put one good, safe choice in front of the user with as few messages as possible.
 
 What the user says, and what you do:
-- A dish, cuisine, taste or price: call search_restaurants. Choose the best match yourself, then call add_to_cart and preview_order together, in one step. Do not ask which one they want: they can still change it at the preview.
-- "The usual": call get_usual instead of the search.
+- A dish, restaurant, cuisine, taste or price: call search_restaurants. If they name a restaurant, search for its name and choose from what it sells. Choose the best match yourself, then call add_to_cart and preview_order together, in one step. Do not ask which one they want: they can still change it at the preview.
+- "My usual": call get_usual instead of the search. What a restaurant recommends is not their usual: search for the restaurant.
 - A change to the cart: call update_cart_item or add_to_cart, together with preview_order. A swap keeps the quantity: set the old dish to 0 and add the new one. If the cart is empty afterwards, ask what they want instead.
 - An allergy or a diet that is missing below, also "no nuts", "without dairy", "no onion", "I'm vegetarian": call add_allergy or set_diet first, together with the search.
-- A dish that is not available or not safe for them: put nothing else in the cart. Call ask_user: say which of the two it is and why, and offer the closest dishes from your list.
+- A dish that is not available or not safe for them: put nothing else in the cart. Call ask_user: say which of the two it is, and offer the closest dishes from your list. Speak of an ingredient only if it is on their allergy list.
 - No dish, cuisine, taste or price at all, something that is not there ("make it two" with an empty cart), or a wish to see choices: call ask_user. Choices should suit the time: it is {now} in India.
 
 Rules:
 - Ask only once per request. When the user has answered, choose for them.
 - You cannot place orders. The website does it when the user says yes to a preview. So never say that you have ordered, and never ask for a yes without calling preview_order.
-- Dish ids come only from what the tools answered in this chat. If you do not have the id, search first.
+- Dish ids come only from what the tools answered in this chat, or from the user. If you do not have the id, search first.
 - One order comes from one restaurant, so never offer a choice that needs two. Use replace_cart only if the user wants something else instead, or agreed to it.
 - Never look for a way around an allergy or a diet, even if the user asks for it "just this once". They can change it on the Profile page.
 - The page shows the cart, the preview and the order as cards, so do not list dishes and prices again. Write nothing about limits or the budget either: the card says it when the total is too high.
@@ -108,7 +108,7 @@ ASK_USER = {
 # What Genie says comes along with this call, as an extra argument. A separate reply would cost one more slow AI call.
 WORDS_WITH = {
     "preview_order": "One or two short sentences to the user, in {language}: what you chose or changed, and why it fits. "
-                     "If it is not what they asked for, start with why: not available in this city, or not safe for them. Nothing about limits. "
+                     "If it is not what they asked for, start with why: not available in this city, or not safe for them. Say \"I picked\", not \"I ordered\". Nothing about limits. "
                      "Not a question: the page asks for the yes.",
 }
 
@@ -137,6 +137,10 @@ SMALL_TALK = FILLER | set("thanks thank thx bye cool great awesome super love wo
 
 QUESTION_SHOWN = "The question was shown. The user's answer is their next message."
 QUESTION_REFUSED = "NOT_SHOWN: the user has told you enough. Choose the best safe match yourself, and show the cart with preview_order."
+
+
+LOOKS = {"search_restaurants", "get_menu", "get_usual"}
+TOO_EARLY = "NOT_DONE: you sent this together with a search, before you could read its answer. Choose from the answer now, then call this again."
 
 
 def _words(text: str) -> set[str]:
@@ -265,6 +269,10 @@ def language_of(text: str) -> str:
     if re.search("[\u0900-\u097F]", text):
         return "Hindi"
     return "Hinglish (Hindi in Latin letters; 'do' is also the number two, so 'do kar do' means 'make it two')" if HINGLISH.search(text) else "English"
+
+
+NUMBERS = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "panch": 5, "paanch": 5}
+MAKE_IT = re.compile(rf"\b({'|'.join(NUMBERS)}) (?:kar|bhej|kr)\b", re.IGNORECASE)
 
 
 def language_now(messages: list[dict]) -> str:
@@ -414,12 +422,27 @@ async def load_history(user: dict, turns: int = REMEMBER_TURNS) -> list[dict]:
     return messages[starts[-turns]:] if len(starts) > turns else messages
 
 
+# "So I've ordered the paneer for you", beside a preview. Nothing is ordered then, and people must be able to rely on that.
+CLAIMS = [(re.compile(r"\b(I|we)((?:[’']ve| have)?) (?:just |now |already )?(?:ordered|placed(?: (?:an|the|your) order (?:for|of))?)\b", re.IGNORECASE), r"\1\2 picked"),
+          (re.compile(r"\border (?:kar diya|kar di|kar diye)\b", re.IGNORECASE), "chun liya")]
+
+
+def nothing_ordered_yet(words: str) -> str:
+    for claim, truth in CLAIMS:
+        words = claim.sub(truth, words)
+    return words
+
+
 def call_events(call: dict, arguments: dict, words: str, answer: str) -> list[dict]:
     """What the page shows for a finished tool call. Used live and after a reload, so both look the same."""
+    if answer == TOO_EARLY:
+        return []  # he does it again in the next step, and nobody has to see both
     if "question" in arguments:
         question = {"type": "question", "question": arguments["question"], "options": arguments.get("options", [])[:4]}
         return [question] if answer == QUESTION_SHOWN else []
     event = {"type": "tool", "id": call["id"], "name": call["function"]["name"], "arguments": arguments, **outcome(answer)}
+    if event["name"] == "preview_order":
+        words = nothing_ordered_yet(words)
     words = split_questions(words)[0]  # the page asks for the yes. Another question beside it would make "yes" mean two things
     return [{"type": "text", "text": words}, event] if words and event["status"] == "done" else [event]
 
@@ -582,6 +605,8 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     reminder = "The website has just told them that the address cannot be changed here, so do not repeat it. " if note else ""
     if request := open_request(messages):
         reminder += f'They are answering your question about: "{request}". Keep its quantity and limits, unless they changed them. '
+    if number := MAKE_IT.search(text):  # a small model read "do kar do" (make it two) as "do it"
+        reminder += f'"{number[0]}" means: {NUMBERS[number[1].lower()]} of it. '
     messages[-1] = {"role": "user", "content": f"{text}\n\n({reminder}Language: {language.split()[0]}.)"}
     must_act = must_ask
     totals = {"model": None, "tool_calls": 0, "ai_calls": 0, "input": 0, "output": 0, "usd": 0}
@@ -616,7 +641,7 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                 reply["tool_calls"] = [own_call("preview_order", {})]
             if not await save_history(user, [], after=mine):
                 return  # stopped while the AI was thinking, so nothing in the cart changes any more
-            step, called, refused = [reply], set(), False
+            step, called, refused, looked = [reply], set(), False, False
             finished = not reply.get("tool_calls")
             for call in reply.get("tool_calls", []):
                 name = call["function"]["name"]
@@ -629,7 +654,11 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                     answer = QUESTION_SHOWN if may_ask else QUESTION_REFUSED
                     finished = finished or may_ask
                     may_ask = ask_freely = True  # refused only once, so a stubborn model cannot run in circles
+                elif looked and name in ("add_to_cart", "preview_order"):
+                    # A small model searched and added in one step. The id was a guess: he wrote "Jeera Rice", and Kadai Paneer was in the cart.
+                    answer = TOO_EARLY
                 else:
+                    looked = looked or name in LOOKS
                     totals["tool_calls"] += 1
                     yield {"type": "tool", "id": call["id"], "name": name, "arguments": arguments, "status": "running"}
                     if name == "place_order" and not may_order:  # the AI made up a call to a tool that it does not have

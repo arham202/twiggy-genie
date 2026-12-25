@@ -207,6 +207,34 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
     assert not results(await talk("ok, and now?", Script("Tell me a dish and I will place the order.")), "preview_order")
 
 
+@pytest.mark.parametrize("words, shown", [
+    ("It is closed, so I've ordered Chilli Paneer from Dragon Hub 67 instead.", "It is closed, so I've picked Chilli Paneer from Dragon Hub 67 instead."),
+    ("I have placed your order for two dosas.", "I have picked two dosas."),
+    ("Maine ek dosa order kar diya hai.", "Maine ek dosa chun liya hai."),
+    ("The dish you ordered last time.", "The dish you ordered last time."),
+])
+async def test_a_preview_never_says_that_something_is_ordered(talk, words, shown):
+    events = await talk("a masala dosa please", Script([ADD, ("preview_order", {"message": words})]))
+    assert {"type": "text", "text": shown} in events
+
+
+async def test_a_dish_is_chosen_after_the_search_and_not_with_it(web, talk):
+    """Found in an eval: search and add in one step. The id was a guess, so Genie said "Jeera Rice" and Kadai Paneer was in the cart."""
+    guess = [("search_restaurants", {"query": "dosa"}), ("add_to_cart", {"dish_id": "D0003"}), ("preview_order", {"message": "A dosa."})]
+    events = await talk("a masala dosa please", script := Script(guess, [ADD, PREVIEW]))
+    assert script.replies == [] and [item["dish_id"] for item in results(events, "preview_order")[-1]["result"]["items"]] == ["D0001"]
+    assert len(results(events, "add_to_cart")) == len(results(events, "preview_order")) == 1 and "NOT_DONE" not in str(events)
+    assert "NOT_DONE" not in (await web.get("/api/chat", headers=talk.session)).text
+
+
+async def test_do_is_also_a_number(talk):
+    """Found with the smallest model: "do kar do" (make it two) was read as "do it", and one dosa was ordered."""
+    await talk("ek masala dosa bhejo", first := Script([ADD, PREVIEW]))
+    await talk("do kar do", second := Script("Theek hai."))
+    await talk("kar do please", third := Script("Theek hai."))
+    assert "means" not in first.told and '"do kar" means: 2 of it' in second.told and "means" not in third.told
+
+
 async def test_a_raised_limit_is_checked_at_once(talk):
     """Found in an eval: "actually 1000 is fine" got the answer "Please confirm", without a preview. The yes after it ordered nothing."""
     await talk("two masala dosas under 400", Script([("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
@@ -309,7 +337,7 @@ async def test_the_model_cannot_raise_the_users_limit(talk):
 async def test_the_user_can_raise_their_own_limit(talk, answer, asks_again):
     """Two dosas cost ₹686. Before, the first limit stayed for the rest of the chat, and the server remembered the search as well."""
     cheap = ("search_restaurants", {"query": "dosa", "max_price": 200})
-    await talk("a dosa under 350", Script([cheap, ("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
+    await talk("a dosa under 350", Script(cheap, [("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW]))
     events = await talk(answer, Script(("preview_order", {"max_total": 350})))
     assert bool(results(events, "preview_order")[0]["result"]["ask_reasons"]) == asks_again
 
@@ -373,16 +401,16 @@ QUESTION = ("ask_user", {"question": "Which one?", "options": ["The first", "The
 FIND_DOSA = ("search_restaurants", {"query": "dosa"})
 
 
-@pytest.mark.parametrize("message, first_step, may_ask", [
-    ("a dosa please", FIND_DOSA, False),
-    ("show me a few dosas", FIND_DOSA, True),
-    ("a pizza please", ("search_restaurants", {"query": "pizza"}), True),
+@pytest.mark.parametrize("message, steps, may_ask", [
+    ("a dosa please", [FIND_DOSA], False),
+    ("show me a few dosas", [FIND_DOSA], True),
+    ("a pizza please", [("search_restaurants", {"query": "pizza"})], True),
     ("a dosa and D9999", [FIND_DOSA, ("add_to_cart", {"dish_id": "D9999"})], True),
 ], ids=["found, so choose", "wants to see choices", "nothing found", "something was refused"])
-async def test_when_genie_may_ask(talk, message, first_step, may_ask):
-    script = Script(first_step, "Done.")
+async def test_when_genie_may_ask(talk, message, steps, may_ask):
+    script = Script(*steps, "Done.")
     await talk(message, script)
-    assert "ask_user" in script.offered[0] and ("ask_user" in script.offered[1]) == may_ask
+    assert "ask_user" in script.offered[0] and ("ask_user" in script.offered[-1]) == may_ask
 
 
 async def test_genie_does_not_ask_twice_in_a_row(talk):
