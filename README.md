@@ -6,8 +6,8 @@ Order food by saying what you want, in Twiggy's own chat or in any AI assistant 
 
 The AI does the shopping. **Code keeps the promises:** diet, allergies and budget are checked by the server on every call, and nothing is ordered until you say yes to a preview. An assistant that I have never seen gets the same rules as Twiggy's own.
 
-- **Live site:** LIVE_LINK
-- **MCP endpoint:** LIVE_LINK/mcp
+- **Live site:** https://twiggy-genie-kappa-ebon.vercel.app
+- **MCP endpoint:** https://twiggy-genie-kappa-ebon.vercel.app/mcp
 - **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ![The front page: Genie, made of steam, rises out of a pressure cooker](docs/front.webp)
@@ -43,7 +43,7 @@ docker compose up           # http://localhost:8000
 ```
 
 ```bash
-docker compose exec app pytest                      # 511 tests of all the rules, without any AI, about a minute
+docker compose exec app pytest                      # 519 tests of all the rules, without any AI, about a minute
 docker compose exec app python evals/run_evals.py   # 40 real conversations, 10 to 15 minutes on the free tier
 docker compose exec app python -m evals.edits       # 11 more, with swaps, changed limits and a changed mind
 ```
@@ -72,23 +72,23 @@ Everyone who uses these shares the same cart. A wish on the front page gives you
 Get a token on the **Connect** page of the site, or create a fresh test user from the command line:
 
 ```bash
-curl -X POST LIVE_LINK/api/eval/token -H "Content-Type: application/json" \
+curl -X POST https://twiggy-genie-kappa-ebon.vercel.app/api/eval/token -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 # {"token": "..."}
 ```
 
-**Claude (website):** Settings, Connectors, add a custom connector. Paste `LIVE_LINK/mcp`, choose "API key" as the sign-in method, and paste the token.
+**Claude (website):** Settings, Connectors, add a custom connector. Paste `https://twiggy-genie-kappa-ebon.vercel.app/mcp`, choose "API key" as the sign-in method, and paste the token.
 
 **Claude Code:**
 
 ```bash
-claude mcp add --transport http twiggy LIVE_LINK/mcp --header "Authorization: Bearer YOUR_TOKEN"
+claude mcp add --transport http twiggy https://twiggy-genie-kappa-ebon.vercel.app/mcp --header "Authorization: Bearer YOUR_TOKEN"
 ```
 
 **MCP Inspector** (needs Node 22 or newer):
 
 ```bash
-npx @modelcontextprotocol/inspector@latest --cli LIVE_LINK/mcp --transport http \
+npx @modelcontextprotocol/inspector@latest --cli https://twiggy-genie-kappa-ebon.vercel.app/mcp --transport http \
   --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
 ```
 

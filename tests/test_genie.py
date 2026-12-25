@@ -208,6 +208,18 @@ async def test_code_shows_the_preview_if_the_ai_forgets_it(web, talk):
     assert not results(await talk("ok, and now?", Script("Tell me a dish and I will place the order.")), "preview_order")
 
 
+@pytest.mark.parametrize("reply, shows", [
+    ("I selected the Mysore Masala Dosa for you. Please confirm if this looks good!", True), ("Mysore masala dosa hai cart mein. Order kar doon?", True),
+    ("No pizza here. Please confirm if Chinese is fine.", False), ("The Mysore Masala Dosa has no peanuts, I can confirm that.", False),
+])
+async def test_who_asks_for_a_yes_shows_the_preview(talk, reply, shows):
+    """Found on the live site: he asked for a confirmation without the preview, so the user had to say yes twice."""
+    await talk("a masala dosa please", Script([ADD, PREVIEW]))
+    events = await talk("the first one, one portion", Script(reply))
+    assert bool(results(events, "preview_order")) == shows
+    assert bool(results(await talk("yes, place it", Script("What would you like?")), "place_order")) == shows
+
+
 @pytest.mark.parametrize("words, shown", [
     ("It is closed, so I've ordered Chilli Paneer from Dragon Hub 67 instead.", "It is closed, so I've picked Chilli Paneer from Dragon Hub 67 instead."),
     ("I have placed your order for two dosas.", "I have picked two dosas."),
@@ -628,6 +640,18 @@ async def test_the_next_model_takes_over_after_an_empty_or_broken_reply(ai):
         ai.stream, ai.asked = stream, []
         genie.free_at.clear()
         assert dict(await ask())["message"] == {"role": "assistant", "content": "Hi!"} and ai.asked == ["first", "second"]
+
+
+@pytest.mark.parametrize("written, shown", [
+    ('I picked the dosa. preview_order(message="It fits.")', "I picked the dosa. "), ("Done. `functions.add_to_cart` (id=1) ok", "Done. "),
+    ("Dosa (Large) is ₹272 (veg).", "Dosa (Large) is ₹272 (veg)."), ("Two dosas", "Two dosas"),
+])
+async def test_a_tool_call_written_as_text_is_never_shown(ai, written, shown):
+    """Found on the live site. The pieces come in any size, and what was already sent cannot be taken back."""
+    for size in (1, 3, 7, 100):
+        ai.reply = [chunk(content=written[i:i + size]) for i in range(0, len(written), size)]
+        events = await ask()
+        assert "".join(value for kind, value in events if kind == "text") == dict(events)["message"]["content"] == shown
 
 
 def test_gemini_goes_on_with_a_chat_that_another_model_began():

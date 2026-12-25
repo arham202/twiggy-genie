@@ -197,11 +197,22 @@ def open_request(messages: list[dict]) -> str:
     return "" if asked is messages or is_yes(request) else request
 
 
-def cart_is_open(messages: list[dict]) -> bool:
-    """Has the user seen a cart with something in it that is not ordered yet?"""
+def open_cart(messages: list[dict]) -> list[dict]:
+    """The dishes that the user has seen in the cart and not ordered yet."""
     carts = (json.loads(m["content"]) for m in reversed(messages) if m["role"] == "tool" and m["content"].startswith("{") and '"items"' in m["content"])
     latest = next(carts, {})
-    return bool(latest.get("items")) and "order_id" not in latest
+    return [] if "order_id" in latest else latest.get("items", [])
+
+
+ASKS_FOR_YES = re.compile(r"\bplease confirm\b|\bconfirm (?:if|whether|(?:the|this|your) order|kar)\b|\b(?:shall|should) i (?:place|order|proceed|go ahead)\b"
+                          r"|\b(?:order|place|confirm) kar (?:doon|dun|du)\b", re.IGNORECASE)
+
+
+def asks_to_confirm_cart(reply: str, messages: list[dict]) -> bool:
+    """ "I picked the Kadai Paneer. Please confirm!" needs the preview, or the user has to say yes twice. Only if he names a dish that is
+    in the cart: an old cart must not come back beside "No pizza here. Please confirm if Chinese is fine", because an ok would order it."""
+    names = [item["name"].split(" (")[0].lower() for item in open_cart(messages)]
+    return bool(ASKS_FOR_YES.search(reply)) and any(name in reply.lower() for name in names)
 
 
 def answers_a_preview(messages: list[dict]) -> bool:
@@ -309,6 +320,17 @@ def _pause(error: APIError) -> int:
     return int(told[1]) + 1 if told else 3 if isinstance(error, InternalServerError) else 60
 
 
+# A small model sometimes writes a tool call into its text: 'I picked the dosa. preview_order(message="...")'. Nobody should see that.
+CALL_AS_TEXT = re.compile(r"[`*\[<]*(?:\bfunctions\.)?\b[a-z]+(?:_[a-z]+)+`?\s*\(.*", re.DOTALL)
+MAYBE_A_CALL = re.compile(r"[`*\[<]*[\w.]*`?\s*$")  # the last word so far. It waits for the next piece, which shows what it is
+
+
+def without_calls(text: str, finished: bool = True) -> str:
+    """The text without a tool call and what follows it. While the reply is still coming, also without its last word."""
+    clean = CALL_AS_TEXT.sub("", text)
+    return clean if finished or clean != text else MAYBE_A_CALL.sub("", text)
+
+
 async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = False) -> AsyncIterator[tuple[str, object]]:
     """Stream one reply: ("text", piece) while it is written, then ("message", {...}) and ("usage", {...})."""
     models = [row for row in MODELS if os.environ.get(row[1])]
@@ -335,13 +357,15 @@ async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = Fa
             stream = await client.chat.completions.create(
                 model=model, messages=sent, tools=tools, tool_choice="required" if must_act else "auto",
                 stream=True, stream_options={"include_usage": True}, **settings)
-            text, calls, usage = "", [], None
+            text, shown, calls, usage = "", "", [], None
             async for chunk in stream:
                 usage = chunk.usage or usage
                 for choice in chunk.choices:
                     if choice.delta.content:
                         text += choice.delta.content
-                        yield "text", choice.delta.content
+                        if new := without_calls(text, finished=False)[len(shown):]:
+                            shown += new
+                            yield "text", new
                     for part in choice.delta.tool_calls or []:
                         if part.id:  # a new call; later pieces of the same call have no id
                             calls.append({"id": part.id, "type": "function", "function": {"name": "", "arguments": ""}})
@@ -359,6 +383,9 @@ async def ask_model(messages: list[dict], tools: list[dict], must_act: bool = Fa
                 second_chance.add(model)
             continue
         too_slow.discard(model)
+        text = without_calls(text)
+        if text[len(shown):]:
+            yield "text", text[len(shown):]
         if not text.strip() and not calls:  # free models sometimes send nothing at all, and the user would wait for ever
             logging.warning("%s sent an empty reply", model)
             free_at[model] = time.monotonic() + 3
@@ -601,9 +628,9 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     # Every change ends with a preview, or there is nothing to say yes to. Found in an eval: a small model changed the cart and only
     # wrote "Should I place this order?". The user said yes, twice, and nothing happened. So code shows the preview if the AI does not,
     # and also after a yes to such a question. The same for "actually 1000 is fine": the total has to be checked against the new limit.
-    owes_preview = only_a_limit(text) and cart_is_open(messages)
+    owes_preview = only_a_limit(text) and bool(open_cart(messages))
     said = " ".join(message["content"] for message in last_reply(messages) if message["role"] == "assistant")
-    asked_for_yes = ABOUT_ORDERING.search(last_question(messages)) or cart_is_open(messages) and ABOUT_ORDERING.search(said)
+    asked_for_yes = ABOUT_ORDERING.search(last_question(messages)) or open_cart(messages) and ABOUT_ORDERING.search(said)
     if is_yes(text) and not may_order and asked_for_yes:
         first = [own_call("preview_order", {})]
 
@@ -654,6 +681,8 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
                 must_act = must_ask
             if note:
                 reply["content"], note = f"{note}\n\n{reply['content']}".strip(), ""  # so that a reload shows it too
+            if not totals["tool_calls"] and asks_to_confirm_cart(reply["content"], messages):
+                owes_preview = True
             if owes_preview and not reply.get("tool_calls"):
                 reply["tool_calls"] = [own_call("preview_order", {})]
             if not await save_history(user, [], after=mine):
