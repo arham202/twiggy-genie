@@ -560,3 +560,35 @@ def test_yes(text):
                                   "any other place?", "is it ok?", "theek hai, kuch aur dikhao", "सस्ता कर दो", "my order", ""])
 def test_not_yes(text):
     assert not genie.is_yes(text)
+
+
+ANYONE = {"diet": "nonveg", "allergens": []}
+
+
+@pytest.mark.parametrize("text, diet, allergens", [
+    ("I am vegetarian. Something spicy under 300", "veg", []),
+    ("i'm a pure veg, what do you have?", "veg", []),
+    ("main jain hoon, kuch halka", "jain", []),
+    ("I'm allergic to soy, get me egg fried rice", None, ["soy"]),  # the egg is what they want
+    ("I am allergic to peanut butter and milk so be careful", None, ["dairy", "peanut"]),
+    ("I have a severe nut allergy", None, ["peanut", "tree_nut"]),
+    ("mujhe moongfali se allergy hai", None, ["peanut"]),
+    ("I'm vegetarian and allergic to gluten", "veg", ["gluten"]),
+    ("a vegetarian dinner", None, []),  # only this dinner
+    ("I am not allergic to nuts", None, []),
+    ("I have no allergies", None, []),
+    ("no dairy tonight", None, []),  # left to the AI
+])
+def test_rules_that_users_state_plainly(text, diet, allergens):
+    assert genie.stated_rules(text, ANYONE) == {"diet": diet, "allergens": allergens}
+    assert genie.stated_rules(text, {"diet": "jain", "allergens": allergens}) == {"diet": None, "allergens": []}  # known already
+
+
+async def test_code_saves_a_stated_diet_and_allergy_before_the_ai_starts(web, talk):
+    """Found in an eval: a small model answered "Noted, you're vegetarian" and saved nothing."""
+    script = Script("Noted.")
+    events = await talk("I'm vegetarian and allergic to soy. Noodles please", script)
+    assert [e["name"] for e in events if e["type"] == "tool" and e["status"] == "done"] == ["set_diet", "add_allergy"]
+    me = (await web.get("/api/me", headers=talk.session)).json()
+    assert (me["diet"], me["allergens"]) == ("veg", ["soy"])
+    assert "Diet: veg. Allergies already saved: soy." in script.prompt

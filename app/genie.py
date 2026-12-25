@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 
 from .commerce import cuisines_for
 from .db import pool
-from .guard import Refusal
+from .guard import STRICTER, SYNONYMS, Refusal, normalise_allergens
 from .mcp_server import INSTRUCTIONS, PUBLIC_URL
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -109,6 +109,11 @@ YES = re.compile(r"\b(?:y|yes+|yep|yeah|yup|ok|okay|sure|confirm|proceed|perfect
 BESIDE_YES = set("please it this that the my is thats for now anyway order thanks thank you hai bhai yaar phir bhi and i me us we let lets go "
                  "can great good correct right है फिर भी ऑर्डर 🙏 😊 😋 😍 ❤ 🎉".split())
 LAUGHTER = re.compile(r"\bha+\s+ha+\b", re.IGNORECASE)  # "ha" is a yes in Hindi, "ha ha" is not
+
+# What people say about themselves in so many words. "No nuts" and "without dairy" are left to the AI: that can be a wish for tonight.
+MY_DIET = re.compile(r"\b(?:i ?a?m|i'm|i’m|we are|main|mai) (?:(?:a|an|strictly|pure|shudh|also) )*(veg|vegetarian|jain)\b", re.IGNORECASE)
+MY_ALLERGY = re.compile(r"(?<!not )(?<!longer )\ballergic to (.+?)(?=[.!?;]|$|\b(?:i|so|but|please|get|give|order|want|show|find|bring|suggest)\b)"
+                        r"|\b(?:have|has|got) (?!no\b)([\w ,]+?) allerg|\bmujhe ([\w ]+?) se allerg", re.IGNORECASE)
 
 # Words that say nothing about the food. If a message has no other words, there is nothing to search for.
 FILLER = set("""a an the i im am is me my we us you some something anything any food meal eat eating order get give bring want need like
@@ -222,6 +227,15 @@ def language_of(text: str) -> str:
     if re.search("[\u0900-\u097F]", text):
         return "Hindi"
     return "Hinglish (Hindi in Latin letters; 'do' is also the number two, so 'do kar do' means 'make it two')" if HINGLISH.search(text) else "English"
+
+
+def stated_rules(text: str, user: dict) -> dict:
+    """A diet or an allergy that the user plainly states and that is not in the profile yet. Code saves it, because a small model
+    once answered "Noted, you're vegetarian" and saved nothing. Then no rule would have checked their next dish."""
+    diet = {"jain": "jain"}.get(said[1].lower(), "veg") if (said := MY_DIET.search(text)) else None
+    named = normalise_allergens(["".join(words) for words in MY_ALLERGY.findall(text)])
+    return {"diet": diet if diet in STRICTER[user["diet"]] else None,
+            "allergens": [label for label in named if label in SYNONYMS and label not in user["allergens"]]}
 
 
 def is_yes(text: str) -> bool:
@@ -451,6 +465,10 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     await save_history(user, [{"role": "user", "content": text}])
     messages = await load_history(user)
     language = language_of(text)
+    rules = stated_rules(text, user)
+    to_save = [own_call("set_diet", {"diet": rules["diet"]})] if rules["diet"] else []
+    to_save += [own_call("add_allergy", {"allergens": rules["allergens"]})] if rules["allergens"] else []
+    user = user | {"diet": rules["diet"] or user["diet"], "allergens": user["allergens"] + rules["allergens"]}
     system = {"role": "system", "content": STYLE.format(
         instructions=INSTRUCTIONS, language=language, name=user["name"], diet=user["diet"], allergens=", ".join(user["allergens"]) or "none",
         city=user["city"], budget=f"₹{user['budget']}" if user["budget"] else "not set",
@@ -475,8 +493,9 @@ async def chat_turn(user: dict, token: str, text: str) -> AsyncIterator[dict]:
     async with shop(token) as client:
         shop_tools = as_openai_tools([tool for tool in (await client.list_tools()).tools if tool.name != "place_order"], language.split()[0])
         for _ in range(MAX_STEPS):
-            if may_order:
-                reply = {"role": "assistant", "content": "", "tool_calls": [order_call(messages, language)]}
+            if may_order or to_save:
+                reply = {"role": "assistant", "content": "", "tool_calls": to_save or [order_call(messages, language)]}
+                to_save = []
             else:
                 tools = ([ASK_USER] if may_ask else []) + ([] if must_ask else shop_tools)
                 async for kind, value in ask_model([system, *messages], tools):

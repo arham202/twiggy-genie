@@ -270,6 +270,7 @@ function previewCard(preview) {
     h("div", { class: "row" },
       h("button", { class: "yes", onclick: () => send("Yes, place the order") }, "Yes, place the order"),
       h("button", { class: "outline", onclick: () => $("message").focus() }, "Change it")));
+  retire(waiting, "There is a newer preview below.");
   const mine = waiting = { card, contents: board.contents(preview), total: preview.total };
   setTimeout(retire, Math.max(0, left), mine, "This preview has expired. Ask Genie for a new one.");
   return card;

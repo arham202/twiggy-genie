@@ -121,6 +121,8 @@ class Preview(Cart):
     expires_at: datetime
     deliver_to: str
     ask_reasons: list[str] = Field(description="If not empty, the user will have to be asked what to do")
+    # Read by the assistant at the very moment when a plain one once went on and ordered without asking.
+    next_step: str = "Nothing is ordered yet. Show this to the user and end your turn. Call place_order only after they have answered yes in a new message."
 
 
 class Order(Cart):

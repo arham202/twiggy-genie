@@ -47,7 +47,7 @@ sequenceDiagram
     MCP-->>Genie: confirmation_id, total, delivery time
     Genie-->>User: preview card. The turn ends here
     User->>Genie: yes
-    Note over Genie: only now does the AI get to see place_order
+    Note over Genie: code checks that this yes belongs to that preview. No AI is asked
     Genie->>MCP: place_order(confirmation_id)
     MCP->>DB: check everything again, then order once
     MCP-->>User: order placed, then live status until delivery
@@ -68,7 +68,7 @@ A prompt is a request. A model can misread it, forget it, or be talked out of it
 
 **A limit the assistant forgets:** people say "under ₹150" to the assistant, not to the server. So the server writes down the price limit of every search that an assistant makes. If the assistant then previews without a limit, and even the cheapest dish in the cart costs more than the lowest of these prices, the server asks (`remembered_limit`). I added this after a plain test assistant had searched under ₹150, then under ₹200, and then previewed ₹184 without a word about it.
 
-Genie adds one more lock. The AI is only shown the `place_order` tool in a turn that starts with a clear yes to a preview, and any preview ends the turn. Two functions in `genie.py` decide that:
+Genie adds one more lock: **his AI has no `place_order` tool at all.** A preview ends the turn, and if the next message is a clear yes to it, code calls the tool. Nothing is left to choose at that point, so an AI could only make mistakes there: order too early, misspell the id, or be busy while someone is hungry. Two functions in `genie.py` decide what counts as a yes:
 
 - `is_yes`: a yes and nothing else. "Yes, go ahead and place the order" and "haan bhai, kar do" count. "Yes, but make it two" leads to a new preview.
 - `answers_a_preview`: the yes has to belong to the preview. After "No pizza here. Chinese instead?", a yes does not order the dosa that is still in the cart. Neither does a "haan" to "Kuch aur chahiye?" (anything else?), which Genie once asked beside a preview. That order went through in a test, and nobody had wanted it.
@@ -89,7 +89,9 @@ Nobody controls what other assistants do, so for them the server's checks are th
 | Points at nothing: "make it two" with an empty cart | Asks | the AI, measured by the evals |
 | It offers another cuisine | It knows which ones are open and safe for this user right now, and what blocks the others | list from **code**, words from the AI |
 | A preview is ready | Stops and waits for a clear yes | **code** |
-| Above ₹2,000, over budget, or an allergy that nobody labels | Asks what to do | **code** |
+| Above ₹2,000, over budget, or an allergy that nobody labels | Asks what to do. The question itself is written by code too (`second_question`) | **code** |
+| A clear yes to a preview | The order is placed, without any AI | **code** |
+| Genie changed the cart but forgot the preview | Shows it, so that there is something to say yes to | **code** |
 | The user named a limit: "under 300", "300 ke andar", "actually 600 is fine" | The latest limit is read from the user's words. Only they can raise it | **code** |
 | Dish breaks an allergy or the diet | Refused, and Genie explains | **code** |
 
