@@ -110,10 +110,11 @@ BESIDE_YES = set("please it this that the my is thats for now anyway order thank
                  "can great good correct right है फिर भी ऑर्डर 🙏 😊 😋 😍 ❤ 🎉".split())
 LAUGHTER = re.compile(r"\bha+\s+ha+\b", re.IGNORECASE)  # "ha" is a yes in Hindi, "ha ha" is not
 
-# What people say about themselves in so many words. "No nuts" and "without dairy" are left to the AI: that can be a wish for tonight.
-MY_DIET = re.compile(r"\b(?:i ?a?m|i'm|i’m|we are|main|mai) (?:(?:a|an|strictly|pure|shudh|also) )*(veg|vegetarian|jain)\b", re.IGNORECASE)
-MY_ALLERGY = re.compile(r"(?<!not )(?<!longer )\ballergic to (.+?)(?=[.!?;]|$|\b(?:i|so|but|please|get|give|order|want|show|find|bring|suggest)\b)"
-                        r"|\b(?:have|has|got) (?!no\b)([\w ,]+?) allerg|\bmujhe ([\w ]+?) se allerg", re.IGNORECASE)
+# What people plainly say about themselves. Anything less clear is left to the AI, such as "no nuts" or the allergy of a friend.
+MY_DIET = re.compile(r"\b(?:i ?a?m|i'm|i’m|we are) (?:(?:a|an|strictly|pure|also) )*(veg|vegetarian|jain)\b"
+                     r"|\b(?:main|mai) (?:(?:pure|shudh) )?(veg|vegetarian|jain) (?:hoon|hun|hu)\b", re.IGNORECASE)
+MY_ALLERGY = re.compile(r"(?<!not )(?<!longer )(?<!is )(?<!are )(?<!'s )(?<!’s )\ballergic to (.+?)(?=[.!?;]|$|\b(?:i|so|but|please|get|give|order|want|show|find|bring|suggest)\b)"
+                        r"|\b(?:i|we)(?: have|'ve|’ve)(?: got)? (?!no\b)([\w ,]+?) allerg|\bmujhe ([\w ]+?) se allerg(?:y|ic)\b(?! nah)", re.IGNORECASE)
 
 # Words that say nothing about the food. If a message has no other words, there is nothing to search for.
 FILLER = set("""a an the i im am is me my we us you some something anything any food meal eat eating order get give bring want need like
@@ -229,13 +230,24 @@ def language_of(text: str) -> str:
     return "Hinglish (Hindi in Latin letters; 'do' is also the number two, so 'do kar do' means 'make it two')" if HINGLISH.search(text) else "English"
 
 
+def _only_allergens(text: str) -> set[str]:
+    """The labels in "nuts and milk", but nothing for "paneer butter masala": that is a dish."""
+    labels = set(normalise_allergens([text]))
+    return labels if labels <= set(SYNONYMS) else set()
+
+
 def stated_rules(text: str, user: dict) -> dict:
     """A diet or an allergy that the user plainly states and that is not in the profile yet. Code saves it, because a small model
-    once answered "Noted, you're vegetarian" and saved nothing. Then no rule would have checked their next dish."""
-    diet = {"jain": "jain"}.get(said[1].lower(), "veg") if (said := MY_DIET.search(text)) else None
-    named = normalise_allergens(["".join(words) for words in MY_ALLERGY.findall(text)])
-    return {"diet": diet if diet in STRICTER[user["diet"]] else None,
-            "allergens": [label for label in named if label in SYNONYMS and label not in user["allergens"]]}
+    once answered "Noted, you're vegetarian" and saved nothing. Then no rule would have checked their next dish.
+    Better too few than too many: an assistant cannot take a rule back, and the AI still reads what is missed here."""
+    diet = next(("jain" if "jain" in said.lower() else "veg" for words in MY_DIET.findall(text) for said in words if said), None)
+    named = set()
+    for words in map("".join, MY_ALLERGY.findall(text)):
+        head, _, rest = words.partition(",")
+        # "soy, gluten and milk" is a list. In "peanuts, paneer please" the comma begins the order.
+        named |= _only_allergens(words) if re.search(r"\b(?:and|or|aur)\b|&", rest) else set()
+        named |= {label for part in re.split(r"\b(?:and|or|aur)\b|&", head) for label in _only_allergens(part)}
+    return {"diet": diet if diet in STRICTER[user["diet"]] else None, "allergens": sorted(named - set(user["allergens"]))}
 
 
 def is_yes(text: str) -> bool:

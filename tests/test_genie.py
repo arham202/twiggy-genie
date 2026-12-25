@@ -574,6 +574,20 @@ ANYONE = {"diet": "nonveg", "allergens": []}
     ("I have a severe nut allergy", None, ["peanut", "tree_nut"]),
     ("mujhe moongfali se allergy hai", None, ["peanut"]),
     ("I'm vegetarian and allergic to gluten", "veg", ["gluten"]),
+    ("I am allergic to soy, gluten and milk", None, ["dairy", "gluten", "soy"]),
+    ("allergic to nuts and prawns. A biryani please", None, ["peanut", "shellfish", "tree_nut"]),
+    # Only what they said about themselves. An assistant cannot take a saved rule back, so one word too many would block their dish.
+    ("I'm allergic to peanuts, paneer butter masala please", None, ["peanut"]),
+    ("I'm allergic to peanuts, paneer please", None, ["peanut"]),
+    ("allergic to nuts, egg fried rice please", None, ["peanut", "tree_nut"]),
+    ("I am allergic to peanuts and paneer tikka is my favourite", None, ["peanut"]),
+    ("I don't have a peanut allergy", None, []),
+    ("I do not have a nut allergy", None, []),
+    ("mujhe doodh se allergy nahi hai", None, []),
+    ("mai veg biryani khaunga", None, []),
+    ("a main veg dish", None, []),
+    ("my friend is allergic to eggs", None, []),  # left to the AI
+    ("I am not vegetarian", None, []),
     ("a vegetarian dinner", None, []),  # only this dinner
     ("I am not allergic to nuts", None, []),
     ("I have no allergies", None, []),
