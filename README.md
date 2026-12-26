@@ -119,7 +119,7 @@ npx @modelcontextprotocol/inspector@latest --cli https://twiggy-genie-kappa-ebon
 | G1 | Replies that stream step by step, with a readable list of what Genie did. Click a line for the exact call | Done |
 | G2 | Remembers what you like: "my usual, please", and a page with all orders to order again | Done |
 | G3 | Live order status, pushed to the chat and the board | Done |
-| Bonus | Hinglish and Hindi, group orders from a shared link where the host can change every dish, voice, suggestions by time of day | Done. Voice is tested in Chrome, shows which microphone it uses, and understands Hinglish |
+| Bonus | Hinglish and Hindi, group orders from a shared link where the host can change every dish, voice, suggestions by time of day | Done. Voice is tested in Chrome, shows which microphone it uses, and understands Hinglish. It needs the Gemini key |
 
 ## Eval results
 

@@ -119,6 +119,14 @@ Eight restaurant descriptions in the dataset contain instructions for an AI, suc
 2. No tool accepts an address, so an order can only go to the address in the profile.
 3. Even an assistant that was fooled would still need a valid confirmation and would still hit the allergy check.
 
+## Voice
+
+The browser records, `POST /api/voice` turns the recording into text with Gemini, and the page sends that text to the chat like a typed message. So a spoken "yes" goes through the same checks as a typed one.
+
+- **Silence is never sent.** When I gave the AI pure silence, it wrote down an order for an aloo paratha. So `voice.js` first measures if somebody spoke, and the prompt says nothing about food. For noise without words, the AI answers `NO_SPEECH`, and nothing is sent to Genie.
+- **The page shows which microphone it uses.** A laptop with earphones has several, and the browser may listen to the wrong one. You can switch while it listens.
+- **A spoken message gets a spoken answer**, with the voice of the browser.
+
 ## Data model
 
 ```mermaid
@@ -161,7 +169,7 @@ erDiagram
 | Decision | What it gives | What it costs |
 |---|---|---|
 | One app instead of several services | One deployment, one set of rules, easy to read | The parts cannot be scaled separately |
-| Genie goes through HTTP to Twiggy's own MCP server | It cannot skip a rule, and MCP is tested all day | About 15 ms for each tool call |
+| Genie goes through HTTP to Twiggy's own MCP server | It cannot skip a rule, and MCP is tested all day | About 15 ms for each tool call on my computer, mostly 50 to 170 ms on the live site |
 | Order status is calculated from the clock | No background worker that can stop. Works on serverless hosting | Every order takes the same 6.5 minutes |
 | Plain SQL and Python word matching for search | Fast enough: a city has 500 dishes. Easy to explain | "Something like biryani" depends on the AI choosing good words |
 | Straight-line distance × 1.3 at 25 km/h | No paid map service | Delivery times are estimates |
@@ -176,10 +184,10 @@ erDiagram
 - The dataset labels seven allergens. For anything else, such as sesame or mushroom, the server can only compare dish names. So the cart warns about it, and an order needs a second yes. For "no onion, no garlic" it offers only Jain-friendly dishes, because only those are known to be without them.
 - **The server cannot see the person behind an assistant.** It makes sure the assistant is told to ask, and that the amount it repeats is exact, but not that a person was really asked. A plain assistant did order right after the preview in some of my tests. So the answer to `preview_order` now ends with `next_step`: show this, end your turn, wait for a yes. That is a request, not a lock. In Twiggy's own chat code checks the click or the typed "yes", so it cannot happen there.
 - Restaurants have opening hours in the dataset, and a flag that says if they are open. Only the flag counts here. With the hours, nearly every restaurant would be closed for somebody who tries this at midnight.
-- What people say about their health goes to the AI provider, together with their message. Google and NVIDIA may keep what free accounts send. For a real shop I would pay for a provider that does not.
+- What people say about their health goes to the AI provider, together with their message, and a spoken message goes to Google as a recording. Google and NVIDIA may keep what free accounts send. For a real shop I would pay for a provider that does not.
 - An outside assistant can still raise a limit that was only mentioned in conversation. This is not theory: when I asked Claude Code to "make it 8" after "under 300", it passed ₹2,176 as the new limit by itself. The order was still stopped, because the budget saved in the profile can never be raised by an assistant.
 - Each of the two free Gemini models answers 500 requests a day, and one order needs about 3 or 4. After roughly 300 conversations a day only Gemma is left, which is often busy, and three models at Groq. Each of those has its own limits of 100 requests and 200,000 tokens a day, which is about 55 of Genie's requests, and 8,000 tokens a minute. The last backup is Kilo: 200 requests an hour for each IP address, which a host like Vercel may share between many apps. Two of its three models come from NVIDIA, which logs what they are sent. When a quota is used up, Google and Groq say for how long, and Genie leaves that model alone until then (`_pause` in `genie.py`). If no model is free soon, it says so at once, and the menu still works.
-- Each account may send Genie 60 messages a day, to protect the free AI quota. A new chat deletes the old one, but not this count. New accounts are free, so this slows abuse down but does not stop it.
+- Each account may send Genie 60 messages a day, to protect the free AI quota. A spoken one counts twice, because the AI is asked twice. A new chat deletes the old one, but not this count. New accounts are free, so this slows abuse down but does not stop it.
 - The free plans of the hosts have monthly limits too: 4 hours of CPU time on Vercel, 100 compute hours on Neon. So nothing runs in the background, and a page in a hidden tab stops asking for news about a group order.
 - Orders and payments are simulated.
 
@@ -194,6 +202,7 @@ erDiagram
 | `app/spelling.py` | "briyani" and "penuts": the nearest known word, for the search and for allergies |
 | `app/stated.py` | What code reads from the user's own words: diet, allergies, another address |
 | `app/api.py` | REST API and live streams for the website |
+| `app/delivery.py` | Delivery time, and the order status from the clock |
 | `app/auth.py`, `app/db.py`, `app/schema.sql` | Accounts, database, tables |
 | `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `voice.js` the microphone, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |
 | `tests/` | Every rule above, tested without an AI |
