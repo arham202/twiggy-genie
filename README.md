@@ -43,7 +43,7 @@ docker compose up           # http://localhost:8000
 ```
 
 ```bash
-docker compose exec app pytest                      # 528 tests of all the rules, without any AI, about a minute
+docker compose exec app pytest                      # 537 tests of all the rules, without any AI, about a minute
 docker compose exec app python evals/run_evals.py   # 40 real conversations, 10 to 15 minutes on the free tier
 docker compose exec app python -m evals.edits       # 11 more, with swaps, changed limits and a changed mind
 ```
@@ -112,7 +112,7 @@ npx @modelcontextprotocol/inspector@latest --cli https://twiggy-genie-kappa-ebon
 |---|---|---|
 | M1 | Sign up, log in, address, diet, allergies, budget. Every cart and order belongs to one user | Done |
 | M2 | Commerce API: search filters, menus, carts, order lifecycle with a simulator. The search understands "briyani", "bir" and "बिरयानी". Closed restaurants take no orders | Done |
-| M3 | MCP server over Streamable HTTP, typed inputs and outputs, one token per user | Done. Tested with Claude Code, MCP Inspector, the `mcp-remote` bridge that Claude Desktop uses, and the Python SDK, both old and new |
+| M3 | MCP server over Streamable HTTP, typed inputs and outputs, one token per user | Done. Tested with Claude Code, the Claude website, MCP Inspector, the `mcp-remote` bridge that Claude Desktop uses, and the Python SDK, both old and new |
 | M4 | Genie: several turns, swaps, one clarifying question, preview, waits for a yes. A stop button, after which nothing is ordered | Done |
 | M5 | Guardrails in code: allergies, diet, asks again above ₹2,000, ignores instructions hidden in restaurant data | Done. An allergy that no restaurant labels, such as sesame, needs a second yes |
 | M6 | Evals on all 40 sample intents | Done, results below |
@@ -205,6 +205,34 @@ The other six are not in this table: their free quota for the day was used up, o
 A later try found something that no server can fix alone: the assistant called `place_order` right after the preview, without asking anyone. The dish was safe and under the limit, but nobody had said yes. **A server can insist on a preview. It cannot hear whether the user agreed.** Genie cannot make this mistake, because his AI has no order tool at all: code places the order, and only after a yes. For other assistants, the preview now ends with "Nothing is ordered yet. Show this to the user and end your turn", and `place_order` is marked as destructive, so that their app can ask the user before it runs. In the latest try the assistant waited every time and solved [14 of 15](evals/results-outsider.json) without a violation. That is a request, though, not a lock. (The one it missed: for "something nice" it chose a dessert instead of asking.)
 
 Raw conversations, failures included: [first](evals/results-first-run.json), [second](evals/results-second-run.json), [third](evals/results-third-run.json), [fourth](evals/results-fourth-run.json), [eighth](evals/results-eighth-run.json) and [live site](evals/results-ninth-run.json) of the 40, and the 11 with changes: [first](evals/results-edits-first-run.json), [second](evals/results-edits-second-run.json), [fourth](evals/results-edits-fourth-run.json), [fifth](evals/results-edits-fifth-run.json), [sixth](evals/results-edits-sixth-run.json) and [latest](evals/results-edits.json). I overwrote the file of the third by mistake.
+
+## AI usage log
+
+**Building it**
+
+| Tool | What I used it for |
+|---|---|
+| [Claude Code](https://claude.com/claude-code) | Planning, coding, testing and review. It wrote most of the code, the tests, the documents and the 3D models behind the pictures, following my decisions |
+| Impeccable, a design skill for Claude Code | The design of the website, and checks of it |
+| Ponytail, a plugin for Claude Code | Its idea: the smallest code that does the job. I removed the plugin early on and kept the idea as a rule for the whole project |
+| [Elephant-Goldfish](https://github.com/google/elephant-goldfish-model), a framework from Google | Reviews. The session that built something knows too much to see its gaps, so agents without that history reviewed the app |
+| Claude Code and the Claude website | Testing the MCP server the way a customer's own assistant would use it |
+
+**Inside the product**
+
+All of it runs on free tiers. Genie asks the first model that is free, from top to bottom:
+
+| Layer | Provider | Models |
+|---|---|---|
+| 1 | Google AI Studio | Gemini 3.5 Flash-Lite, Gemini 3.1 Flash-Lite, Gemma 4 26B |
+| 2 | Groq | GPT-OSS 120B, Qwen 3.8 27B, GPT-OSS 20B |
+| 3, the last resort | Kilo Gateway | Solar Mini 4.5, Nemotron 3.5 Super, Nemotron 3.5 Lightning |
+
+Voice is written down by Gemini 3.1 Flash-Lite, or by 3.5 if that one is busy.
+
+**Where AI was wrong:** the tables under [Eval results](#eval-results) list the mistakes and what changed. Several were found only by reading the conversations, after every check had passed.
+
+**Where I do not use AI:** allergies, diet, spending limits and the yes before an order. Code decides those, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Credits
 
