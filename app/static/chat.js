@@ -3,6 +3,7 @@
 import { $, api, chillies, count, h, human, icon, label, picture, rupees, vegMark } from "./common.js";
 import * as board from "./board.js";
 import { freeCoriander, mood, whistle } from "./genie.js";
+import { record } from "./voice.js";
 
 let busy = false;
 let early = null;         // an answer given while Genie was still talking. It is sent as soon as he has finished
@@ -11,6 +12,7 @@ let words = null;         // the paragraph Genie is writing now
 let found = null;         // the pictures of his latest search
 let ending = "idle";      // his mood when the answer is complete
 let waiting = null;       // the preview that can be answered now: { card, contents, total }
+let ears = null;          // the recording that is running
 const steps = new Map();  // tool call id -> its line in the chat
 const spice = new Map();  // dish id -> how hot it is
 
@@ -96,6 +98,8 @@ function paint(events) {
 
 export async function send(text, spoken = false) {
   if (!text.trim()) return;
+  ears?.abort("cancel");  // typed or tapped instead
+  ears = null;
   closeOldButtons();
   if (busy) return void (early = text);
   setBusy(true);
@@ -167,7 +171,7 @@ function react({ type, name, status, result, arguments: sent }) {
   if (name === "place_order" && status === "done") freeCoriander();
 }
 
-const TITLE = document.title;
+const TITLE = document.title, PLACEHOLDER = $("message").placeholder;
 /** A hidden tab says in its title that something happened. */
 const knock = (text) => { if (document.hidden) document.title = text; };
 
@@ -366,31 +370,43 @@ function speak(text) {
 }
 
 const DEAF = {
-  "not-allowed": "The microphone is blocked. Allow it next to the address of this page, or type instead.",
-  "no-speech": "I did not hear anything. Tap the microphone and try again, or type instead.",
+  NotAllowedError: "The microphone is blocked. Allow it next to the address of this page, or type instead.",
+  NotFoundError: "I found no microphone. Connect one, or type instead.",
+  NotReadableError: "Another program is using the microphone. Close it and try again, or type instead.",
 };
 
-/** Voice ordering, where the browser can listen. A spoken message gets a spoken reply. */
+/** Voice ordering. A spoken message gets a spoken reply. */
 function startVoice() {
-  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-  if (!Recognition) return;
-  let ears = null;
+  if (!navigator.mediaDevices || !window.MediaRecorder) return;
   $("mic").hidden = false;
-  $("mic").onclick = () => {
-    window.speechSynthesis?.cancel();  // or he would hear himself
-    if (ears) return ears.stop();
-    ears = Object.assign(new Recognition(), { lang: "en-IN", interimResults: true });  // Indian English also writes Hinglish well
-    ears.onstart = () => $("mic").classList.add("listening");
-    ears.onend = () => { ears = null; $("mic").classList.remove("listening"); };
-    ears.onerror = ({ error }) => {
-      if (error !== "aborted") show({ type: "error", message: DEAF[error] ?? "The microphone is not available here. You can type instead." });
-    };
-    ears.onresult = ({ results }) => {
-      $("message").value = results[0][0].transcript;
-      if (!results[0].isFinal) return;
-      send($("message").value, true);
-      $("message").value = "";
-    };
-    ears.start();
-  };
+  $("mic").onclick = () => (ears ? ears.abort("stop") : hear());
+}
+
+async function hear() {
+  window.speechSynthesis?.cancel();  // or he would hear himself
+  const mine = ears = new AbortController();
+  let again = false;
+  $("mic").classList.add("listening");
+  $("mic").setAttribute("aria-label", "Stop listening");
+  try {
+    const wav = await record(mine.signal, () => { again = true; mine.abort("cancel"); });
+    if (again || mine.signal.reason === "cancel") return;
+    if (!wav) throw new Error("I did not hear anything. Tap the microphone, check which one is chosen, and try again.");
+    $("mic").disabled = true;
+    $("message").placeholder = "Writing down what you said";
+    const response = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
+    const { text, message } = await response.json().catch(() => ({}));
+    if (response.status === 401) document.dispatchEvent(new Event("loggedout"));
+    if (!response.ok) throw new Error(message ?? "That did not work. Please try again, or type instead.");
+    if (ears === mine) send(text, true);  // unless they have typed something in the meantime
+  } catch (error) {
+    show({ type: "error", message: DEAF[error.name] ?? (error instanceof TypeError ? "The connection broke. Please try again." : error.message) });
+  } finally {
+    if (ears === mine) ears = null;
+    $("mic").classList.remove("listening");
+    $("mic").setAttribute("aria-label", "Speak your order");
+    $("mic").disabled = busy;
+    $("message").placeholder = PLACEHOLDER;
+    if (again) hear();
+  }
 }

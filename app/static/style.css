@@ -283,7 +283,10 @@ summary::-webkit-details-marker { display: none }
 #composer { display: flex; gap: .375rem; align-items: center; width: min(42rem, 100% - 2.5rem); margin: 0 auto 1.25rem; padding: .5rem; background: var(--paper); border-radius: 2rem; box-shadow: 0 1rem 2rem -1rem #2a0a2c80 }
 #composer:focus-within { outline: 3px solid var(--haldi) }
 #message { border: 0; background: none; outline: none; font-size: 1.125rem; padding-left: 1rem }
-#mic.listening { background: var(--haldi); animation: simmer 1s infinite }
+#mic.listening { background: var(--haldi); box-shadow: 0 0 0 calc(var(--level, 0) * .75rem) color-mix(in srgb, var(--haldi) 55%, transparent); transition: box-shadow .1s }
+#ears { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; width: min(42rem, 100% - 2.5rem); margin: 0 auto .75rem; font-weight: 700 }
+#ears[hidden] { display: none }
+#microphones { width: auto; max-width: 100%; color: var(--ink) }
 
 /* ---- the board ---- */
 

@@ -5,6 +5,7 @@ touch a cart or an order. The loop is short: ask the model, run the tools it pic
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -553,6 +554,35 @@ async def _count_message(user: dict) -> None:
         if row["n"] >= MESSAGES_PER_DAY:
             raise Refusal("DAILY_LIMIT", "You have reached today's chat limit. You can still browse and order from the menu.")
         await conn.execute("insert into sent_messages (user_id) values (%s)", (user["id"],))
+
+
+# ---- voice ----
+
+VOICE_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]  # both take sound. The first one hears Hinglish better
+WRITE_DOWN = ("Transcribe the speech in this audio, word for word. The speakers are Indian and use English, Hindi or a mix. Write Hindi in Latin "
+              "letters. Reply with the transcript only. If there is no clear human speech, only silence or noise, reply with exactly: NO_SPEECH")
+
+
+async def hear(user: dict, wav: bytes) -> str:
+    """A spoken message as text. It counts as a message of its own, because it uses the same free quota.
+    The prompt does not mention food: with "someone ordering food", the AI heard an aloo paratha in pure silence."""
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise Refusal("NO_AI_KEY", "Voice needs an AI key: set GEMINI_API_KEY in .env and start again. You can type instead.")
+    await _count_message(user)
+    client = AsyncOpenAI(base_url=GEMINI, api_key=os.environ["GEMINI_API_KEY"], max_retries=0, timeout=8)
+    sound = {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav).decode(), "format": "wav"}}
+    for model in VOICE_MODELS * 2:  # a busy free model often answers the second time
+        try:
+            reply = await client.chat.completions.create(model=model, temperature=0, messages=[
+                {"role": "system", "content": WRITE_DOWN}, {"role": "user", "content": [sound]}])
+        except APIError as error:
+            logging.warning("%s did not hear: %s", model, type(error).__name__)
+            continue
+        text = (reply.choices[0].message.content or "").strip()
+        if not text or "NO_SPEECH" in text:
+            raise Refusal("NO_SPEECH", "I could not make out any words. Please try again, closer to the microphone, or type instead.")
+        return text[:500]
+    raise Refusal("GENIE_BUSY", "The free AI that listens is busy. Please try again in a minute, or type instead.")
 
 
 # ---- one turn of the conversation ----

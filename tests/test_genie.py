@@ -961,3 +961,56 @@ async def test_a_reply_ends_when_the_chat_goes_on_without_it(web, talk, monkeypa
         await talk("a masala dosa please", script)
     assert (await web.get("/api/cart", headers=talk.session)).json()["items"] == []
     assert "add_to_cart" not in (await web.get("/api/chat", headers=talk.session)).text
+
+
+# ---- voice ----
+
+@pytest.fixture
+def listener(monkeypatch):
+    """A fake AI that listens. listener.answers: what it says to each request, a text or an error."""
+    class FakeListener:
+        answers, asked = [], []
+
+        def __init__(self, **settings):
+            self.chat = self.completions = self
+
+        async def create(self, model, **request):
+            self.asked.append(model)
+            answer = self.answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=answer))])
+
+    monkeypatch.setattr(genie, "AsyncOpenAI", FakeListener)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    return FakeListener
+
+
+async def say(web, shopper, sound=b"RIFF"):
+    token = (await shopper()).token
+    return await web.post("/api/voice", content=sound, headers={"Authorization": f"Bearer {token}"})
+
+
+async def test_a_spoken_message_becomes_text_even_if_the_first_model_is_silent(web, shopper, listener):
+    listener.answers = [SILENT, " Haan, order kar do. "]
+    assert (await say(web, shopper)).json() == {"text": "Haan, order kar do."}
+    assert listener.asked == genie.VOICE_MODELS
+
+
+@pytest.mark.parametrize("answers, code", [(["NO_SPEECH"], "NO_SPEECH"), ([""], "NO_SPEECH"), ([BUSY] * 4, "GENIE_BUSY")])
+async def test_noise_and_a_busy_ai_never_become_an_order(web, shopper, listener, answers, code):
+    listener.answers = list(answers)
+    assert (await say(web, shopper)).json()["code"] == code
+
+
+async def test_only_short_recordings_of_people_who_are_logged_in(web, shopper, listener):
+    web.cookies.clear()
+    assert (await web.post("/api/voice", content=b"RIFF")).status_code == 401
+    assert (await say(web, shopper, b"RIFF" + bytes(1_500_000))).status_code == 413
+    assert (await say(web, shopper, b"hello")).status_code == 422
+    assert listener.asked == []
+
+
+@pytest.mark.parametrize("text", ["Yes.", "Haan.", "Haan, order kar do.", "Yes, place the order."])
+def test_a_spoken_yes_comes_with_a_full_stop(text):
+    assert genie.is_yes(text)

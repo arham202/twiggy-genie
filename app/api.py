@@ -277,6 +277,19 @@ async def chat(body: ChatMessage, request: Request, user: User) -> StreamingResp
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
+@router.post("/voice")
+async def voice(request: Request, user: User):
+    """A recording (WAV) as text. The page sends the text on to the chat."""
+    wav = b""
+    async for part in request.stream():
+        wav += part
+        if len(wav) > 1_500_000:  # 30 seconds are 1 MB
+            raise HTTPException(413, "That was too long. Please say it in under 30 seconds.")
+    if wav[:4] != b"RIFF":
+        raise HTTPException(422, "This is not a WAV recording.")
+    return {"text": await genie.hear(user, wav)}
+
+
 @router.post("/chat/stop")
 async def stop_chat(user: User):
     return {"text": await genie.stop(user)}

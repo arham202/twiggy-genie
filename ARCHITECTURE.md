@@ -195,6 +195,6 @@ erDiagram
 | `app/stated.py` | What code reads from the user's own words: diet, allergies, another address |
 | `app/api.py` | REST API and live streams for the website |
 | `app/auth.py`, `app/db.py`, `app/schema.sql` | Accounts, database, tables |
-| `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |
+| `app/static/` | The website: `landing.js` is the front page, `chat.js` the conversation, `voice.js` the microphone, `board.js` the rules and the cart, `genie.js` and `steam.js` are Genie |
 | `tests/` | Every rule above, tested without an AI |
 | `evals/` | 40 real conversations with the AI, more with edits, allergies said in the chat and 15 traps. The same for an assistant that is not ours, and for each model alone |
